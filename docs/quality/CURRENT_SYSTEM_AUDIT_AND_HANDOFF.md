@@ -7606,3 +7606,7 @@ Change ledger:
   - Hourly scheduler mode; support email and document footer; lists read 200 at a time.
   - Progress billing, with the payment list and void; offline field recording; paper diagrams.
 - **Migration on staging:** `services.0072` (additive table plus a `kind` column; existing quotation payments are relabelled `deposit`). It runs in the Render start command.
+- **Released:**
+  - Merge `a185375` (its tree equals branch `3e3a8fc`) was pushed to `origin/staging-deploy` (`01da732..a185375`).
+  - Live check: `GET /api/services/quotations/billing-overdue/` went from 404 to 401 at 22:25 Manila, so the new release is serving and `services.0072` migrated on Aiven. The staging frontend returns 200.
+- **Scheduler:** `.github/workflows/daily-operational-automations.yml` was copied to `main` as `264bee9` (`fc8b262..264bee9`); the hourly frequent run starts from there. A manual run was not triggered, because `gh` is not installed. The first hourly run (or Actions → Run workflow → mode `frequent`) is the check.
