@@ -1,8 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // Offline field recording (frontend/src/utils/offlineQueue.js): with no signal, a technician's
 // field action is saved on the phone and sent when the signal returns. If the server then refuses
@@ -10,14 +8,6 @@ import { loadAuthStateFromBackend, seedAuthState } from './helpers';
 // retried for ever. Pages load with domcontentloaded: map tiles and fonts come from the internet.
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-
-const runShell = (script) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
-  return execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
-};
 
 test.describe('Technician offline actions', () => {
   test.describe.configure({ timeout: 300000 });

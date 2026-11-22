@@ -1,7 +1,7 @@
 # Current System Audit and Handoff
 
 Status: **Current contract / living document**
-Last updated: **2026-11-18 (pre-release checks, local migrations 0070/0071, staging release of maintenance booking and after-sales alerts) Asia/Manila**
+Last updated: **2026-11-23 (E2E suite cleanup: shared runShell helper, unused E2E code removed) Asia/Manila**
 Current objective (latest): **2026-11-18: maintenance visit booking, warranty reminders and list, overdue after-sales alerts, per-service maintenance visit setting (migrations `services.0070`/`0071`) and the refreshed diagram pack are committed (`f4f274a`, `21e0871`, `5f0999e`); release to staging recorded in "Deployment record 2026-11-18" at the end. Start with "Session summary 2026-11-14/15" below.**
 
 ## Session summary 2026-11-14/15 (read this first)
@@ -7610,3 +7610,20 @@ Change ledger:
   - Merge `a185375` (its tree equals branch `3e3a8fc`) was pushed to `origin/staging-deploy` (`01da732..a185375`).
   - Live check: `GET /api/services/quotations/billing-overdue/` went from 404 to 401 at 22:25 Manila, so the new release is serving and `services.0072` migrated on Aiven. The staging frontend returns 200.
 - **Scheduler:** `.github/workflows/daily-operational-automations.yml` was copied to `main` as `264bee9` (`fc8b262..264bee9`); the hourly frequent run starts from there. A manual run was not triggered, because `gh` is not installed. The first hourly run (or Actions → Run workflow → mode `frequent`) is the check.
+
+## 2026-11-23 E2E suite cleanup (no behaviour change)
+
+- **Goal:** remove unused E2E code and duplicated helpers without changing what any test checks.
+- **Shared helper:** `e2e/helpers.js` now exports `runShell(script)`. It runs `manage.py shell -c` with `afn_service_management.settings_e2e` only, so it always targets `backend/db.e2e.sqlite3`. Specs 53, 55, 61, 64 and 67-72 used their own copy of this code; they now import it. `loadAuthStateFromBackend` uses it too.
+- **Removed (unused, verified by search across the repo, scripts, CI and `package.json`):**
+  - `e2e/seed-test-data.py`: an old seed script that used the development settings (`afn_service_management.settings`), so running it would have written test accounts into `backend/db.sqlite3`. `e2e/seed-test-data-exec.py` is the seed that global setup runs.
+  - `e2e/manual_qa_check.mjs`: an old manual walkthrough aimed at the dev server on port 5174; nothing ran it.
+  - Helper functions `authenticateByApi` and `captureAuthStateViaUi` (no caller), and the unused `list` function in spec 16.
+- **Kept:** `e2e/E2E_TEST_REPORT_DETAILED.md` (historical record cited above); `e2e/debug_login.spec.js` is git-ignored, local only, and excluded by `testIgnore`.
+- **Not changed:** assertions, timeouts, seed data, Playwright config, application code.
+- **Validation (actually run):**
+  - `npx playwright test --list`: 384 tests in 72 files load.
+  - `git diff --check`: clean.
+  - Playwright specs 02, 16, 53, 55, 61, 64, 67, 68, 69, 70, 71, 72 (every touched spec plus the auth spec for the helper change): 22 passed (6.5 min).
+  - The full suite was not rerun; the other 60 specs only import unchanged helpers.
+- **Change ledger:** `e2e/helpers.js`, `e2e/{16,53,55,61,64,67,68,69,70,71,72}-*.spec.js`; deleted `e2e/seed-test-data.py`, `e2e/manual_qa_check.mjs`; this handoff.

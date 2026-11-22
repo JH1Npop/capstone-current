@@ -1,20 +1,10 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // A client books their own maintenance visit from the finished job's page (server rules:
 // backend/services/tests/test_maintenance_visits.py). The visit is a normal request for review,
 // linked to the plan; the page then shows it as booked and offers no second booking.
-
-const runShell = (script) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
-  return execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
-};
 
 test.describe('Client maintenance booking', () => {
   test.describe.configure({ timeout: 300000 });
