@@ -6,7 +6,8 @@ import { api, fetchAllPages, fetchInventorySummary } from '../../api/api';
 import { FiAlertCircle, FiCheckCircle, FiChevronDown, FiEye, FiPlus, FiRefreshCw, FiTrash2 } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { hasAnyCapability, INVENTORY_MANAGE_CAPABILITIES } from '../../rbac';
+import { hasAnyCapability, INVENTORY_MANAGE_CAPABILITIES, INVENTORY_VIEW_CAPABILITIES } from '../../rbac';
+import ExcelImportExport from '../../components/shared/ExcelImportExport';
 import { formatReservationId, formatTicketId, formatTransactionId } from '../../utils/roleIds';
 import SearchFilterBar from '../../components/shared/SearchFilterBar';
 import ConfirmationDialog from '../../components/shared/ConfirmationDialog';
@@ -255,6 +256,7 @@ export default function AdminInventory() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const canManageInventory = hasAnyCapability(user, INVENTORY_MANAGE_CAPABILITIES);
+  const canViewInventory = hasAnyCapability(user, INVENTORY_VIEW_CAPABILITIES);
   const [inventory, setInventory] = useState([]);
   const [categoryPendingDelete, setCategoryPendingDelete] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -951,7 +953,14 @@ export default function AdminInventory() {
   return (
     <Layout>
       <section className="flex flex-wrap items-center justify-end gap-2">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <ExcelImportExport
+            dataset="inventory"
+            label="Inventory items"
+            canExport={canViewInventory}
+            canImport={canManageInventory}
+            onImported={() => loadData()}
+          />
           {canManageInventory ? <button
             type="button"
             onClick={() => { setError(''); resetCategoryForm(); setCategoryModalOpen(true); }}

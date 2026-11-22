@@ -1,8 +1,8 @@
 # Current System Audit and Handoff
 
 Status: **Current contract / living document**
-Last updated: **2026-11-23 (E2E suite cleanup: shared runShell helper, unused E2E code removed) Asia/Manila**
-Current objective (latest): **2026-11-18: maintenance visit booking, warranty reminders and list, overdue after-sales alerts, per-service maintenance visit setting (migrations `services.0070`/`0071`) and the refreshed diagram pack are committed (`f4f274a`, `21e0871`, `5f0999e`); release to staging recorded in "Deployment record 2026-11-18" at the end. Start with "Session summary 2026-11-14/15" below.**
+Last updated: **2026-11-23 (Excel import and export part 1: Inventory; E2E suite cleanup) Asia/Manila**
+Current objective (latest): **2026-11-23: Excel import and export. Part 1 (Inventory) is built and validated, not committed; Services, Clients and import-only old service records follow (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
 
@@ -7627,3 +7627,47 @@ Change ledger:
   - Playwright specs 02, 16, 53, 55, 61, 64, 67, 68, 69, 70, 71, 72 (every touched spec plus the auth spec for the helper change): 22 passed (6.5 min).
   - The full suite was not rerun; the other 60 specs only import unchanged helpers.
 - **Change ledger:** `e2e/helpers.js`, `e2e/{16,53,55,61,64,67,68,69,70,71,72}-*.spec.js`; deleted `e2e/seed-test-data.py`, `e2e/manual_qa_check.mjs`; this handoff.
+
+## 2026-11-23 Excel import and export, part 1: Inventory
+
+- **Owner request:** export data to Excel, edit it, import it back to change the data; also bring in old company records. Owner decisions (2026-11-23):
+  - Inventory, Services catalog and Clients: full export, edit, import.
+  - Old service records: import only, as finished history marked "Imported", then locked (editing jobs or sales through Excel would skip the workflow rules).
+  - New clients from an import get no email; an administrator sends the set-password link later.
+  - Imported history counts in sales/demand history and forecasts, not in SLA or response-time figures.
+  - No new database table.
+- **Built now (Inventory only):** `backend/api/data_exchange/` (`workbook.py` file safety and reading/writing, `engine.py` preview/apply rules, `inventory.py`, `views.py`); routes `/api/data-exchange/<dataset>/{export,preview,apply}/` in `backend/api/urls.py`; `frontend/src/api/dataExchange.js` (exported from `api/api.js`); `frontend/src/components/shared/ExcelImportExport.jsx`; buttons on `/admin/inventory` (`AdminInventory.jsx`).
+- **Safety rules:**
+  - preview first, and only the previewed file can be applied (SHA-256 check);
+  - all rows or none, in one transaction;
+  - never deletes;
+  - unknown ID is an error, never a create; an existing SKU on a new row is an error;
+  - a record changed since export is a conflict (per-row version hash);
+  - formula cells are refused, and exported text is stored as text;
+  - `.xlsx` only: macros, over 5 MB, zip bombs and over 5,000 rows are refused;
+  - stock is never written directly: a count change is an `adjustment` ledger movement with a required reason;
+  - one Activity Log entry per import.
+- **Dependency added (owner approved .xlsx):** `openpyxl==3.1.5` (MIT) with `et-xmlfile==2.0.0`, and `defusedxml==0.7.1`, which openpyxl uses against XML attacks. It was already in the venv only through pip-audit, so it is now pinned for Render. Installed into `venv`.
+- **Permissions:** export needs `inventory.view` or `inventory.manage`; preview/apply need `inventory.manage`; admin workspace roles only. No capability added. `docs/security/ROUTE_API_CAPABILITY_MATRIX.md` updated.
+- **Schema:** no change, no migration.
+- **Validation (actually run, 2026-11-23):**
+  - `manage.py check`: no issues.
+  - `manage.py test api.test_data_exchange`: 19 OK after the review fixes below (no-op round trip over the whole seeded catalog, formula text, detail update, ledger adjustment and reason, new item with new category and opening balance, duplicate SKU, unknown ID, conflict, below reserved, formula cell, all-or-nothing, unpreviewed file, no deletion, activity log, non-xlsx and macro files, permissions, unknown dataset).
+  - `manage.py test inventory api`: 114 OK.
+  - `npm run build:frontend`: built.
+  - Playwright 73 (new) and 23 (Inventory controls): 3 passed; after the review fixes, 73 and 09 `admin / inventory / desktop` and `mobile` (layout with the new toolbar buttons): 3 passed.
+  - `pip-audit -r backend/requirements.txt`: the three new packages have no known vulnerabilities.
+- **Known risks and pending decisions:**
+  - **`pypdf==6.1.1` (already in use, not part of this change): `pip-audit` reports 101 known vulnerabilities, fixed in later 6.x releases.** Upgrading needs its own check of document generation (PDF template fill and field suggestions). Owner decision pending.
+  - A bulk stock count can raise many low-stock notifications, the same as manual adjustments.
+  - Services, Clients and old records are not built yet.
+- **Change ledger:**
+  - Backend: `backend/requirements.txt`, `backend/api/urls.py`, `backend/api/data_exchange/{__init__,workbook,engine,inventory,views}.py`, `backend/api/test_data_exchange.py`.
+  - Frontend: `frontend/src/api/{dataExchange,api}.js`, `frontend/src/components/shared/ExcelImportExport.jsx`, `frontend/src/pages/admin/AdminInventory.jsx`.
+  - E2E: `e2e/73-inventory-excel-import-export.spec.js`.
+  - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+- **Review fixes (same session):**
+  - Blanking Type, Minimum stock, Unit price or Status on an existing row is now an error. Before, it showed as a change but saved nothing.
+  - 1,000 empty rows below the export are formatted as text, so codes typed in Excel keep leading zeros.
+  - Apply locks the matched rows (`select_for_update`) before the version check, so a stock movement made during the import cannot be overwritten (PostgreSQL; SQLite already serialises writers).
+  - Export of the local 35-item catalog: built in 0.5 s, read in 0.3 s, 40 KB.
