@@ -1,20 +1,10 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // Flow explorer finding (2026-11-18): a reported inspection visit waits for the office review.
 // The technician's map no longer offers "Start travel" on it (the server refuses it too) and says
 // what happens next. Server rules: backend/services/tests/test_flow_explorer_findings.py.
-
-const runShell = (script) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
-  return execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
-};
 
 test.describe('Technician and a reported inspection', () => {
   test.describe.configure({ timeout: 300000 });

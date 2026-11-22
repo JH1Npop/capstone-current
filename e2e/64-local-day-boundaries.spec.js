@@ -1,8 +1,6 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // Dates are the business's (UTC+8), not the server's UTC dates (the rules themselves, with the clock
 // moved, are in backend/services/tests/test_time_cases.py). On screen: a technician filters Job History
@@ -11,14 +9,6 @@ import { loadAuthStateFromBackend, seedAuthState } from './helpers';
 // on yesterday's date and neither was shown.
 
 const localKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
-const runShell = (script) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
-  return execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
-};
 
 test.describe('Local day boundaries', () => {
   test.describe.configure({ timeout: 180000 });

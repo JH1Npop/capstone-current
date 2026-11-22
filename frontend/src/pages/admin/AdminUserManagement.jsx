@@ -6,6 +6,7 @@ import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
 import ConfirmationDialog from '../../components/shared/ConfirmationDialog';
 import useEscapeKey from '../../hooks/useEscapeKey';
 import { useAuth } from '../../context/AuthContext';
+import ExcelImportExport from '../../components/shared/ExcelImportExport';
 import {
   api,
   createAdminClient,
@@ -709,6 +710,13 @@ export default function AdminUserManagement() {
               {message}
             </div>
           ) : null}
+          <ExcelImportExport
+            dataset="clients"
+            label="Clients"
+            canExport={canViewAllUsers}
+            canImport={isSuperadmin}
+            onImported={() => load({ preserveFeedback: true })}
+          />
           {canCreateAccounts ? (
             <button
               type="button"

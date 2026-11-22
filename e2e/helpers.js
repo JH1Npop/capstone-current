@@ -12,6 +12,21 @@ const E2E_FRONTEND_URL = `http://127.0.0.1:${Number(process.env.E2E_FRONTEND_POR
 const ensuredPasswordCache = new Map();
 const authStateCache = new Map();
 
+const pythonPath = () => (process.platform === 'win32'
+  ? path.join(process.cwd(), 'venv', 'Scripts', 'python.exe')
+  : 'python');
+
+// Runs Python with Django loaded against the isolated E2E database only (never the dev database).
+export function runShell(script) {
+  const repoRoot = process.cwd();
+  return execFileSync(pythonPath(), [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
+    cwd: repoRoot,
+    env: { ...process.env, DJANGO_SETTINGS_MODULE: E2E_SETTINGS },
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024 * 5,
+  });
+}
+
 export async function clearStoredAuth(page) {
   await page.goto(`${E2E_FRONTEND_URL}/login`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => {
@@ -22,38 +37,12 @@ export async function clearStoredAuth(page) {
   });
 }
 
-export async function authenticateByApi(request, username, password = TEST_PASSWORD) {
-  const response = await request.post('/api/users/login/', {
-    data: { username, password },
-    timeout: 60000,
-  });
-
-  expect(response.ok()).toBeTruthy();
-  const data = await response.json();
-
-  return {
-    token: data.token,
-    user: data.user,
-  };
-}
-
 export async function seedAuthState(page, authState) {
   await page.goto(`${E2E_FRONTEND_URL}/login`, { waitUntil: 'domcontentloaded' });
   await page.evaluate((state) => {
     sessionStorage.setItem('afn_token', state.token);
     sessionStorage.setItem('afn_user', JSON.stringify(state.user));
   }, authState);
-}
-
-export async function captureAuthStateViaUi(browser, username, expectedPath) {
-  const page = await browser.newPage();
-  await loginAs(page, username, { expectedPath });
-  const authState = await page.evaluate(() => ({
-    token: sessionStorage.getItem('afn_token'),
-    user: JSON.parse(sessionStorage.getItem('afn_user') || 'null'),
-  }));
-  await page.close();
-  return authState;
 }
 
 export function loadAuthStateFromBackend(username) {
@@ -64,11 +53,6 @@ export function loadAuthStateFromBackend(username) {
 
   ensureUserPassword(username);
 
-  const repoRoot = process.cwd();
-  const pythonPath = process.platform === 'win32'
-    ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe')
-    : 'python';
-  const managePyPath = path.join(repoRoot, 'backend', 'manage.py');
   const script = [
     'import json',
     'from django.core.serializers.json import DjangoJSONEncoder',
@@ -84,12 +68,7 @@ export function loadAuthStateFromBackend(username) {
     'print(json.dumps(payload, cls=DjangoJSONEncoder))',
   ].join('; ');
 
-  const output = execFileSync(pythonPath, [managePyPath, 'shell', '-c', script], {
-    cwd: repoRoot,
-    env: { ...process.env, DJANGO_SETTINGS_MODULE: E2E_SETTINGS },
-    encoding: 'utf8',
-    maxBuffer: 1024 * 1024 * 5,
-  });
+  const output = runShell(script);
 
   const lines = output
     .split(/\r?\n/)
@@ -107,9 +86,6 @@ export function ensureUserPassword(username, password = TEST_PASSWORD) {
   }
 
   const repoRoot = process.cwd();
-  const pythonPath = process.platform === 'win32'
-    ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe')
-    : 'python';
   const sqlitePath = path.join(repoRoot, 'backend', 'db.e2e.sqlite3');
   const updateScript = [
     'import sqlite3, sys',
@@ -129,7 +105,7 @@ export function ensureUserPassword(username, password = TEST_PASSWORD) {
     throw new Error('ensureUserPassword only supports the default test password.');
   }
 
-  const result = execFileSync(pythonPath, ['-c', updateScript, sqlitePath, username, TEST_PASSWORD_HASH], {
+  const result = execFileSync(pythonPath(), ['-c', updateScript, sqlitePath, username, TEST_PASSWORD_HASH], {
     cwd: repoRoot,
     encoding: 'utf8',
     maxBuffer: 1024 * 1024 * 5,

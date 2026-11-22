@@ -1,22 +1,16 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // Adds `count` plain update notifications for one user, straight in the e2e database.
 const addNotifications = (username, count) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
   const script = [
     'from django.contrib.auth import get_user_model',
     'from notifications.models import Notification',
     `user = get_user_model().objects.get(username=${JSON.stringify(username)})`,
     `Notification.objects.bulk_create([Notification(user=user, title=f"Office update {n}", message=f"Office update number {n}.", type="info") for n in range(1, ${Number(count) + 1})])`,
   ].join('; ');
-  execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
+  runShell(script);
 };
 
 // /client/notifications with its own client, technician and job:

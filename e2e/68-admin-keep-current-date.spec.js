@@ -1,20 +1,10 @@
 // @ts-check
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { loadAuthStateFromBackend, seedAuthState } from './helpers';
+import { loadAuthStateFromBackend, runShell, seedAuthState } from './helpers';
 
 // The office answers a client's reschedule request with "Keep Current Date" (server rules:
 // backend/services/tests/test_reschedule_decline.py). The date stays, the request closes,
 // and the client is told why.
-
-const runShell = (script) => {
-  const repoRoot = process.cwd();
-  const python = process.platform === 'win32' ? path.join(repoRoot, 'venv', 'Scripts', 'python.exe') : 'python';
-  return execFileSync(python, [path.join(repoRoot, 'backend', 'manage.py'), 'shell', '-c', script], {
-    cwd: repoRoot, env: { ...process.env, DJANGO_SETTINGS_MODULE: 'afn_service_management.settings_e2e' }, encoding: 'utf8',
-  });
-};
 
 test.describe('Office keeps the current date', () => {
   test.describe.configure({ timeout: 300000 });

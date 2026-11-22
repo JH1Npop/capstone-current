@@ -1,8 +1,8 @@
 # Current System Audit and Handoff
 
 Status: **Current contract / living document**
-Last updated: **2026-11-18 (pre-release checks, local migrations 0070/0071, staging release of maintenance booking and after-sales alerts) Asia/Manila**
-Current objective (latest): **2026-11-18: maintenance visit booking, warranty reminders and list, overdue after-sales alerts, per-service maintenance visit setting (migrations `services.0070`/`0071`) and the refreshed diagram pack are committed (`f4f274a`, `21e0871`, `5f0999e`); release to staging recorded in "Deployment record 2026-11-18" at the end. Start with "Session summary 2026-11-14/15" below.**
+Last updated: **2026-11-23 (Excel import and export part 1: Inventory; E2E suite cleanup) Asia/Manila**
+Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients (`ae7fe28`) are built and validated; old-records import dropped (owner has no old data) (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
 
@@ -7606,3 +7606,102 @@ Change ledger:
   - Hourly scheduler mode; support email and document footer; lists read 200 at a time.
   - Progress billing, with the payment list and void; offline field recording; paper diagrams.
 - **Migration on staging:** `services.0072` (additive table plus a `kind` column; existing quotation payments are relabelled `deposit`). It runs in the Render start command.
+- **Released:**
+  - Merge `a185375` (its tree equals branch `3e3a8fc`) was pushed to `origin/staging-deploy` (`01da732..a185375`).
+  - Live check: `GET /api/services/quotations/billing-overdue/` went from 404 to 401 at 22:25 Manila, so the new release is serving and `services.0072` migrated on Aiven. The staging frontend returns 200.
+- **Scheduler:** `.github/workflows/daily-operational-automations.yml` was copied to `main` as `264bee9` (`fc8b262..264bee9`); the hourly frequent run starts from there. A manual run was not triggered, because `gh` is not installed. The first hourly run (or Actions → Run workflow → mode `frequent`) is the check.
+
+## 2026-11-23 E2E suite cleanup (no behaviour change)
+
+- **Goal:** remove unused E2E code and duplicated helpers without changing what any test checks.
+- **Shared helper:** `e2e/helpers.js` now exports `runShell(script)`. It runs `manage.py shell -c` with `afn_service_management.settings_e2e` only, so it always targets `backend/db.e2e.sqlite3`. Specs 53, 55, 61, 64 and 67-72 used their own copy of this code; they now import it. `loadAuthStateFromBackend` uses it too.
+- **Removed (unused, verified by search across the repo, scripts, CI and `package.json`):**
+  - `e2e/seed-test-data.py`: an old seed script that used the development settings (`afn_service_management.settings`), so running it would have written test accounts into `backend/db.sqlite3`. `e2e/seed-test-data-exec.py` is the seed that global setup runs.
+  - `e2e/manual_qa_check.mjs`: an old manual walkthrough aimed at the dev server on port 5174; nothing ran it.
+  - Helper functions `authenticateByApi` and `captureAuthStateViaUi` (no caller), and the unused `list` function in spec 16.
+- **Kept:** `e2e/E2E_TEST_REPORT_DETAILED.md` (historical record cited above); `e2e/debug_login.spec.js` is git-ignored, local only, and excluded by `testIgnore`.
+- **Not changed:** assertions, timeouts, seed data, Playwright config, application code.
+- **Validation (actually run):**
+  - `npx playwright test --list`: 384 tests in 72 files load.
+  - `git diff --check`: clean.
+  - Playwright specs 02, 16, 53, 55, 61, 64, 67, 68, 69, 70, 71, 72 (every touched spec plus the auth spec for the helper change): 22 passed (6.5 min).
+  - The full suite was not rerun; the other 60 specs only import unchanged helpers.
+- **Change ledger:** `e2e/helpers.js`, `e2e/{16,53,55,61,64,67,68,69,70,71,72}-*.spec.js`; deleted `e2e/seed-test-data.py`, `e2e/manual_qa_check.mjs`; this handoff.
+
+## 2026-11-23 Excel import and export, part 1: Inventory
+
+- **Owner request:** export data to Excel, edit it, import it back to change the data; also bring in old company records. Owner decisions (2026-11-23):
+  - Inventory, Services catalog and Clients: full export, edit, import.
+  - Old service records: import only, as finished history marked "Imported", then locked (editing jobs or sales through Excel would skip the workflow rules).
+  - New clients from an import get no email; an administrator sends the set-password link later.
+  - Imported history counts in sales/demand history and forecasts, not in SLA or response-time figures.
+  - No new database table.
+- **Built now (Inventory only):** `backend/api/data_exchange/` (`workbook.py` file safety and reading/writing, `engine.py` preview/apply rules, `inventory.py`, `views.py`); routes `/api/data-exchange/<dataset>/{export,preview,apply}/` in `backend/api/urls.py`; `frontend/src/api/dataExchange.js` (exported from `api/api.js`); `frontend/src/components/shared/ExcelImportExport.jsx`; buttons on `/admin/inventory` (`AdminInventory.jsx`).
+- **Safety rules:**
+  - preview first, and only the previewed file can be applied (SHA-256 check);
+  - all rows or none, in one transaction;
+  - never deletes;
+  - unknown ID is an error, never a create; an existing SKU on a new row is an error;
+  - a record changed since export is a conflict (per-row version hash);
+  - formula cells are refused, and exported text is stored as text;
+  - `.xlsx` only: macros, over 5 MB, zip bombs and over 5,000 rows are refused;
+  - stock is never written directly: a count change is an `adjustment` ledger movement with a required reason;
+  - one Activity Log entry per import.
+- **Dependency added (owner approved .xlsx):** `openpyxl==3.1.5` (MIT) with `et-xmlfile==2.0.0`, and `defusedxml==0.7.1`, which openpyxl uses against XML attacks. It was already in the venv only through pip-audit, so it is now pinned for Render. Installed into `venv`.
+- **Permissions:** export needs `inventory.view` or `inventory.manage`; preview/apply need `inventory.manage`; admin workspace roles only. No capability added. `docs/security/ROUTE_API_CAPABILITY_MATRIX.md` updated.
+- **Schema:** no change, no migration.
+- **Validation (actually run, 2026-11-23):**
+  - `manage.py check`: no issues.
+  - `manage.py test api.test_data_exchange`: 19 OK after the review fixes below (no-op round trip over the whole seeded catalog, formula text, detail update, ledger adjustment and reason, new item with new category and opening balance, duplicate SKU, unknown ID, conflict, below reserved, formula cell, all-or-nothing, unpreviewed file, no deletion, activity log, non-xlsx and macro files, permissions, unknown dataset).
+  - `manage.py test inventory api`: 114 OK.
+  - `npm run build:frontend`: built.
+  - Playwright 73 (new) and 23 (Inventory controls): 3 passed; after the review fixes, 73 and 09 `admin / inventory / desktop` and `mobile` (layout with the new toolbar buttons): 3 passed.
+  - `pip-audit -r backend/requirements.txt`: the three new packages have no known vulnerabilities.
+- **Known risks and pending decisions:**
+  - **`pypdf==6.1.1` (already in use, not part of this change): `pip-audit` reports 101 known vulnerabilities, fixed in later 6.x releases.** Upgrading needs its own check of document generation (PDF template fill and field suggestions). Owner decision pending.
+  - A bulk stock count can raise many low-stock notifications, the same as manual adjustments.
+  - Services, Clients and old records are not built yet.
+- **Change ledger:**
+  - Backend: `backend/requirements.txt`, `backend/api/urls.py`, `backend/api/data_exchange/{__init__,workbook,engine,inventory,views}.py`, `backend/api/test_data_exchange.py`.
+  - Frontend: `frontend/src/api/{dataExchange,api}.js`, `frontend/src/components/shared/ExcelImportExport.jsx`, `frontend/src/pages/admin/AdminInventory.jsx`.
+  - E2E: `e2e/73-inventory-excel-import-export.spec.js`.
+  - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+- **Review fixes (same session):**
+  - Blanking Type, Minimum stock, Unit price or Status on an existing row is now an error. Before, it showed as a change but saved nothing.
+  - 1,000 empty rows below the export are formatted as text, so codes typed in Excel keep leading zeros.
+  - Apply locks the matched rows (`select_for_update`) before the version check, so a stock movement made during the import cannot be overwritten (PostgreSQL; SQLite already serialises writers).
+  - Export of the local 35-item catalog: built in 0.5 s, read in 0.3 s, 40 KB.
+
+## 2026-11-23 Excel import and export, part 2: Services and Clients
+
+- **Built:** `backend/api/data_exchange/{services,clients}.py`, registered in `views.py`. The import permission can now also be restricted by role (`import_roles`); Clients use it for superadmin only. Buttons are on `/admin/services` (`AdminServices.jsx`) and `/admin/user-management` (`AdminUserManagement.jsx`).
+- **Services:**
+  - checked and saved by `ServiceTypeSerializer`;
+  - the maintenance visit service is looked up by name and must already exist;
+  - checklist steps, tools and inspection checks are reference-only;
+  - blanking a required number or choice is an error.
+- **Clients:**
+  - Import is superadmin only, matching `AdminClientsViewSet`. Export follows the user directory permission.
+  - A new client gets an active, verified account with no usable password, and no email is sent. The owner chose "admin invites later". No admin "send link" button exists yet, so the client uses **Forgot password**, which works because the account is active and verified. The unverified-client cleanup does not touch these accounts (test).
+  - The email of an existing client cannot be changed by import. Mobile number validation is shared with the app.
+- **Known risk:** an imported client counts as verified on the administrator's word. A wrong address in the old data means the owner of that address can claim the account through Forgot password. Check emails before importing. A "Send set-password link" button in User Management is an optional follow-up.
+- **Validation (actually run, 2026-11-23):**
+  - `manage.py test api.test_data_exchange`: 28 OK (adds 4 Services and 5 Clients tests).
+  - `npm run build:frontend`: built.
+  - Playwright 74 (new), 73, 22 (admin and superadmin), 33 (admin and superadmin), and 09 `admin / services` and `admin / user management` at desktop and mobile: 10 passed.
+- **Change ledger:**
+  - Backend: `backend/api/data_exchange/{engine,views,services,clients}.py`, `backend/api/test_data_exchange.py`.
+  - Frontend: `frontend/src/pages/admin/{AdminServices,AdminUserManagement}.jsx`.
+  - E2E: `e2e/74-services-clients-excel.spec.js`.
+  - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+- **Old service records: not built (owner decision 2026-11-23).** The owner has no old records to bring in, so this was dropped. If old data turns up, build it as an import-only dataset matching those columns (planned marker: `ServiceRequest.request_source = "imported"`, a small migration; counted in sales/demand history, not SLA).
+
+## 2026-11-23 Full test runs before the staging release
+
+- **Backend (`manage.py test`, all apps):** Ran 1059 tests, OK (skipped=7, the PostgreSQL-only tests).
+- **Playwright full suite (386 tests, 1.3 h, 02:21-03:35 Manila):** 378 passed, 8 failed. Each failure was rerun alone:
+  - 11.5, 26, 35, 45: passed alone (flakes under load; 11.5 failed with `ERR_NETWORK_IO_SUSPENDED`, the machine pausing network).
+  - 3.8b (Inventory Manage dialog): outdated test. Since `e976904` (2026-11-19) `fetchAllPages` adds `&page_size=200`, so the mocked `?item_id=N$` route no longer matched. The route now allows extra parameters. Passed.
+  - 13.A0 / 13.S0 (Calendar): date-dependent test. On 23 November today's cell is below the 900 px window and `mouse.click` does not scroll. It now scrolls the cell into view first. Both passed.
+  - 37 (Technician Schedule): date-dependent test. When today + 8 days is next month, the page keeps the shown month after Back, so counting clicks overshot to January. It now moves by the month heading (`goToMonth`). Its Navigate click is scoped to the calendar cell, because Upcoming Tasks has a second button for the same job. Passed.
+- No application code changed for these; only `e2e/03-admin-workspace.spec.js`, `e2e/13-client-request-and-calendar-controls.spec.js` and `e2e/37-technician-schedule-controls.spec.js`.

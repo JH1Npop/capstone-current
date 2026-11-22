@@ -7,7 +7,6 @@ import { loadAuthStateFromBackend, seedAuthState } from './helpers';
 // A ticket with a unique service is created through the API first, so search, every filter,
 // the SLA column, CSV export and print can be checked against a known row.
 
-const list = (payload) => (Array.isArray(payload) ? payload : payload?.results || []);
 const localKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const dayKey = (offset) => localKey(new Date(Date.now() + offset * 86400000));
 const ticketCode = (id) => `TKT-${String(id).padStart(4, '0')}`;

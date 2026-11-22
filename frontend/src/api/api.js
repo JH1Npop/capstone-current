@@ -6,3 +6,4 @@ export * from './technician';
 export * from './communications';
 export * from './client';
 export * from './site';
+export * from './dataExchange';

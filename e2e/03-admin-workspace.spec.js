@@ -896,7 +896,8 @@ test.describe('Admin Workspace - All Pages', () => {
       required_date: '2026-10-31',
       status: index === 10 ? 'fulfilled' : 'approved',
     }));
-    await page.route(/\/api\/inventory\/reservations\/\?item_id=\d+$/, async (route) => {
+    // fetchAllPages adds &page_size=200, so allow further query parameters.
+    await page.route(/\/api\/inventory\/reservations\/\?item_id=\d+(&|$)/, async (route) => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(itemViewReservations) });
     });
     const itemTransactionRoute = /\/api\/inventory\/transactions\/by_item\/\?item_id=\d+$/;

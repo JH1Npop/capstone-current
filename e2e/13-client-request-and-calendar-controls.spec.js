@@ -479,6 +479,8 @@ for (const account of ['admin_test', 'superadmin_test']) {
       // Clicking the empty lower part of today's cell (below its appointments) still opens that day.
       const todayButton = page.getByRole('button', { name: new RegExp(`^${todayLabel()},`) }).last();
       const cell = todayButton.locator('xpath=..');
+      // Late in the month today's row is below a 900 px window; mouse.click() does not scroll.
+      await cell.scrollIntoViewIfNeeded();
       const box = await cell.boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
       await expect(page.getByRole('dialog', { name: /Appointments for/ })).toBeVisible();

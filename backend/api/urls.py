@@ -24,6 +24,7 @@ from api.views import (
     tracking_view,
 )
 from afn_service_management.health import liveness_view, readiness_view
+from api.data_exchange.views import DatasetApplyView, DatasetExportView, DatasetPreviewView
 
 
 # Admin router
@@ -54,6 +55,9 @@ urlpatterns = [
     path('messages/', include('messages_app.urls')),
     path('notifications/', include('notifications.urls')),
     path('inventory/', include('inventory.urls')),
+    path('data-exchange/<slug:dataset>/export/', DatasetExportView.as_view(), name='data-exchange-export'),
+    path('data-exchange/<slug:dataset>/preview/', DatasetPreviewView.as_view(), name='data-exchange-preview'),
+    path('data-exchange/<slug:dataset>/apply/', DatasetApplyView.as_view(), name='data-exchange-apply'),
     path('progress/', include('progress.urls')),
 
     # Dashboard
