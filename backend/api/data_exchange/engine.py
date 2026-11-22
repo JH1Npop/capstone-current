@@ -49,6 +49,9 @@ class Dataset:
     allow_update = True
     activity_category = 'system'
     reason_label = ''               # when set, some changes need a typed reason
+    view_capabilities = ()          # export
+    manage_capabilities = ()        # preview/apply (None: decided by import_roles alone)
+    import_roles = None             # e.g. ('superadmin',) to restrict import to those roles
 
     # --- to implement
     def queryset(self):

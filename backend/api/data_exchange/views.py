@@ -14,10 +14,12 @@ from users.rbac import is_admin_workspace_role, user_has_any_capability
 from users.signals import log_activity
 
 from . import engine
+from .clients import ClientsDataset
 from .inventory import InventoryDataset
+from .services import ServicesDataset
 from .workbook import XLSX_CONTENT_TYPE, WorkbookError, build_workbook, check_upload
 
-DATASETS = {dataset.name: dataset for dataset in (InventoryDataset(),)}
+DATASETS = {dataset.name: dataset for dataset in (InventoryDataset(), ServicesDataset(), ClientsDataset())}
 
 
 def get_dataset(name):
@@ -38,15 +40,22 @@ class _DatasetPermission(permissions.BasePermission):
         dataset = DATASETS.get(view.kwargs.get('dataset'))
         if dataset is None:
             return True  # the view answers 404
-        return user_has_any_capability(user, getattr(dataset, self.capability_attr))
+        roles = getattr(dataset, self.roles_attr, None) if self.roles_attr else None
+        if roles and user.role not in roles:
+            return False
+        capabilities = getattr(dataset, self.capability_attr, None)
+        return roles is not None if capabilities is None else user_has_any_capability(user, capabilities)
 
 
 class CanExportDataset(_DatasetPermission):
     capability_attr = 'view_capabilities'
+    roles_attr = ''
 
 
 class CanImportDataset(_DatasetPermission):
+    # Clients: superadmin only, the same as creating or editing a client in the app.
     capability_attr = 'manage_capabilities'
+    roles_attr = 'import_roles'
 
 
 class DatasetExportView(APIView):

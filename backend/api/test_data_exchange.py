@@ -247,3 +247,185 @@ class InventoryExcelTests(APITestCase):
 
     def test_unknown_dataset_is_not_found(self):
         self.assertEqual(self.client.get('/api/data-exchange/nothing/export/').status_code, status.HTTP_404_NOT_FOUND)
+
+
+def sheet_with(raw, key_label, edits=(), new_rows=()):
+    """edits: (key value, column label, value) matched on key_label; new_rows: dicts by label."""
+    workbook = load_workbook(io.BytesIO(raw))
+    sheet = workbook['Data']
+    headers = {cell.value: cell.column for cell in sheet[1]}
+    for key, label, value in edits:
+        row = next(r for r in range(2, sheet.max_row + 1) if sheet.cell(row=r, column=headers[key_label]).value == key)
+        sheet.cell(row=row, column=headers[label]).value = value
+    for values in new_rows:
+        row = sheet.max_row + 1
+        for label, value in values.items():
+            sheet.cell(row=row, column=headers[label]).value = value
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+class ServicesExcelTests(APITestCase):
+    EXPORT = '/api/data-exchange/services/export/'
+    PREVIEW = '/api/data-exchange/services/preview/'
+    APPLY = '/api/data-exchange/services/apply/'
+
+    def setUp(self):
+        from services.models import ServiceType
+        from users.rbac import SERVICE_CATALOG_MANAGE
+        self.ServiceType = ServiceType
+        self.cleaning = ServiceType.objects.create(
+            name='E2E Panel Cleaning', estimated_duration=60, estimated_cost=Decimal('1500.00'),
+            procedures=[{'title': 'Rinse panels'}],
+        )
+        self.manager = User.objects.create_user(username='svc-manager', password='pass', role='admin')
+        UserCapabilityGrant.objects.create(user=self.manager, capability_code=SERVICE_CATALOG_MANAGE)
+        self.client.force_authenticate(self.manager)
+
+    def _sheet(self, edits=(), new_rows=()):
+        return sheet_with(self.client.get(self.EXPORT).content, 'Name', edits, new_rows)
+
+    def _preview(self, raw):
+        return self.client.post(self.PREVIEW, {'file': upload(raw)}, format='multipart')
+
+    def test_round_trip_is_unchanged_and_steps_are_reference_only(self):
+        preview = self._preview(self._sheet()).data
+        self.assertEqual(preview['counts']['update'] + preview['counts']['error'], 0)
+        preview = self._preview(self._sheet(edits=[('E2E Panel Cleaning', 'Checklist steps', '1. Something else')])).data
+        self.assertEqual(preview['counts']['update'], 0)
+
+    def test_update_and_create_with_maintenance_link(self):
+        raw = self._sheet(
+            edits=[('E2E Panel Cleaning', 'Estimated cost', 1800), ('E2E Panel Cleaning', 'Description', 'Wash and inspect')],
+            new_rows=[{'Name': 'E2E Rooftop Solar', 'Duration (minutes)': 960, 'Needs site inspection': 'Yes',
+                       'Deposit rule': 'Percentage of quotation', 'Deposit value': 30,
+                       'Maintenance visit service': 'e2e panel cleaning'}],
+        )
+        preview = self._preview(raw).data
+        self.assertEqual((preview['counts']['create'], preview['counts']['update']), (1, 1), preview['rows'])
+        applied = self.client.post(self.APPLY, {'file': upload(raw), 'file_hash': preview['file_hash']}, format='multipart')
+        self.assertEqual(applied.status_code, status.HTTP_200_OK, applied.data)
+        self.cleaning.refresh_from_db()
+        self.assertEqual((self.cleaning.estimated_cost, self.cleaning.description), (Decimal('1800.00'), 'Wash and inspect'))
+        self.assertEqual(self.cleaning.procedures, [{'title': 'Rinse panels'}])
+        rooftop = self.ServiceType.objects.get(name='E2E Rooftop Solar')
+        self.assertTrue(rooftop.requires_site_inspection)
+        self.assertEqual((rooftop.deposit_policy, rooftop.deposit_value), ('percentage', Decimal('30.00')))
+        self.assertEqual(rooftop.maintenance_service, self.cleaning)
+
+    def test_bad_values_are_row_errors(self):
+        raw = self._sheet(
+            edits=[('E2E Panel Cleaning', 'Duration (minutes)', 0)],
+            new_rows=[{'Name': 'e2e panel cleaning'}, {'Name': 'Linked', 'Maintenance visit service': 'Nope'}],
+        )
+        preview = self._preview(raw).data
+        self.assertEqual(preview['counts']['error'], 3, preview['rows'])
+        text = ' '.join(' '.join(row['errors']) for row in preview['rows'])
+        self.assertIn('Duration must be greater than zero', text)
+        self.assertIn('"e2e panel cleaning" is also on row', text)
+        self.assertIn('"Nope" does not exist', text)
+
+    def test_view_only_admin_cannot_import(self):
+        from users.rbac import SERVICE_CATALOG_VIEW
+        viewer = User.objects.create_user(username='svc-viewer', password='pass', role='admin')
+        UserCapabilityGrant.objects.create(user=viewer, capability_code=SERVICE_CATALOG_VIEW)
+        raw = self._sheet()
+        self.client.force_authenticate(viewer)
+        self.assertEqual(self.client.get(self.EXPORT).status_code, status.HTTP_200_OK)
+        self.assertEqual(self._preview(raw).status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ClientsExcelTests(APITestCase):
+    EXPORT = '/api/data-exchange/clients/export/'
+    PREVIEW = '/api/data-exchange/clients/preview/'
+    APPLY = '/api/data-exchange/clients/apply/'
+
+    def setUp(self):
+        from users.models import ClientProfile
+        self.superadmin = User.objects.create_user(username='root', password='pass', role='superadmin')
+        self.maria = User.objects.create_user(
+            username='maria', email='maria@example.com', password='pass', role='client',
+            first_name='Maria', last_name='Santos', phone='09171234567', email_verified=True,
+        )
+        ClientProfile.objects.update_or_create(user=self.maria, defaults={'client_type': 'individual'})
+        self.client.force_authenticate(self.superadmin)
+
+    def _sheet(self, edits=(), new_rows=()):
+        return sheet_with(self.client.get(self.EXPORT).content, 'Email', edits, new_rows)
+
+    def _preview(self, raw):
+        return self.client.post(self.PREVIEW, {'file': upload(raw)}, format='multipart')
+
+    def _apply(self, raw):
+        preview = self._preview(raw).data
+        return self.client.post(self.APPLY, {'file': upload(raw), 'file_hash': preview['file_hash']}, format='multipart')
+
+    def test_phone_keeps_its_leading_zero_and_round_trip_is_unchanged(self):
+        raw = self.client.get(self.EXPORT).content
+        sheet = load_workbook(io.BytesIO(raw))['Data']
+        headers = {cell.value: cell.column for cell in sheet[1]}
+        self.assertEqual(sheet.cell(row=2, column=headers['Mobile number']).value, '09171234567')
+        preview = self._preview(raw).data
+        self.assertEqual(preview['counts']['update'] + preview['counts']['error'], 0)
+
+    def test_new_client_has_no_password_no_email_and_is_kept(self):
+        from django.core import mail
+        from users.views.helpers import delete_expired_unverified_clients
+        raw = self._sheet(new_rows=[{
+            'Email': 'Juan.Dela-Cruz@Example.com', 'First name': 'Juan', 'Last name': 'Dela Cruz',
+            'Mobile number': '0918 765 4321', 'Client type': 'Business', 'Company name': 'JDC Farms',
+        }])
+        preview = self._preview(raw).data
+        self.assertEqual(preview['counts']['create'], 1, preview['rows'])
+        applied = self.client.post(self.APPLY, {'file': upload(raw), 'file_hash': preview['file_hash']}, format='multipart')
+        self.assertEqual(applied.status_code, status.HTTP_200_OK, applied.data)
+        juan = User.objects.get(email__iexact='juan.dela-cruz@example.com')
+        self.assertEqual((juan.role, juan.status, juan.is_active, juan.email_verified), ('client', 'active', True, True))
+        self.assertFalse(juan.has_usable_password())
+        self.assertEqual(juan.middle_name, '')
+        self.assertEqual((juan.client_profile.client_type, juan.client_profile.company_name), ('business', 'JDC Farms'))
+        self.assertEqual(len(mail.outbox), 0)
+        delete_expired_unverified_clients()
+        self.assertTrue(User.objects.filter(pk=juan.pk).exists())
+
+    def test_existing_client_details_update_but_email_cannot_change(self):
+        applied = self._apply(self._sheet(edits=[
+            ('maria@example.com', 'Address', 'Blk 1 Lot 2, Calamba'),
+            ('maria@example.com', 'Preferred contact', 'Phone'),
+        ]))
+        self.assertEqual(applied.status_code, status.HTTP_200_OK, applied.data)
+        self.maria.refresh_from_db()
+        self.assertEqual(self.maria.address, 'Blk 1 Lot 2, Calamba')
+        self.assertEqual(self.maria.client_profile.preferred_contact_method, 'phone')
+        self.assertTrue(self.maria.check_password('pass'))
+
+        moved = self._preview(self._sheet(edits=[('maria@example.com', 'Email', 'thief@example.com')])).data
+        self.assertEqual(moved['counts']['error'], 1)
+        self.assertIn('Email cannot be changed by import', moved['rows'][0]['errors'][0])
+
+    def test_bad_rows_are_errors(self):
+        User.objects.create_user(username='tech1', email='tech@example.com', password='pass', role='technician')
+        raw = self._sheet(
+            edits=[('maria@example.com', 'Mobile number', None), ('maria@example.com', 'First name', None)],
+            new_rows=[
+                {'Email': 'tech@example.com', 'First name': 'A', 'Last name': 'B'},
+                {'Email': 'not-an-email', 'First name': 'A', 'Last name': 'B'},
+                {'Email': 'ok@example.com', 'First name': 'A', 'Last name': 'B', 'Mobile number': '12345'},
+            ],
+        )
+        preview = self._preview(raw).data
+        self.assertEqual(preview['counts']['error'], 4, preview['rows'])
+        text = ' '.join(' '.join(row['errors']) for row in preview['rows'])
+        for expected in ('already exists', 'valid email', 'Mobile number:', 'First name cannot be empty', 'cannot be emptied'):
+            self.assertIn(expected, text)
+
+    def test_only_superadmin_imports_clients(self):
+        from users.rbac import USER_DIRECTORY_VIEW, USER_MANAGEMENT_MANAGE
+        admin = User.objects.create_user(username='dir-admin', password='pass', role='admin')
+        for capability in (USER_DIRECTORY_VIEW, USER_MANAGEMENT_MANAGE):
+            UserCapabilityGrant.objects.create(user=admin, capability_code=capability)
+        raw = self.client.get(self.EXPORT).content
+        self.client.force_authenticate(admin)
+        self.assertEqual(self.client.get(self.EXPORT).status_code, status.HTTP_200_OK)
+        self.assertEqual(self._preview(raw).status_code, status.HTTP_403_FORBIDDEN)

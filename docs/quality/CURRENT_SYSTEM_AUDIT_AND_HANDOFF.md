@@ -2,7 +2,7 @@
 
 Status: **Current contract / living document**
 Last updated: **2026-11-23 (Excel import and export part 1: Inventory; E2E suite cleanup) Asia/Manila**
-Current objective (latest): **2026-11-23: Excel import and export. Part 1 (Inventory) is built and validated, not committed; Services, Clients and import-only old service records follow (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
+Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients are built and validated; import-only old service records follow (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
 
@@ -7671,3 +7671,27 @@ Change ledger:
   - 1,000 empty rows below the export are formatted as text, so codes typed in Excel keep leading zeros.
   - Apply locks the matched rows (`select_for_update`) before the version check, so a stock movement made during the import cannot be overwritten (PostgreSQL; SQLite already serialises writers).
   - Export of the local 35-item catalog: built in 0.5 s, read in 0.3 s, 40 KB.
+
+## 2026-11-23 Excel import and export, part 2: Services and Clients
+
+- **Built:** `backend/api/data_exchange/{services,clients}.py`, registered in `views.py`. The import permission can now also be restricted by role (`import_roles`); Clients use it for superadmin only. Buttons are on `/admin/services` (`AdminServices.jsx`) and `/admin/user-management` (`AdminUserManagement.jsx`).
+- **Services:**
+  - checked and saved by `ServiceTypeSerializer`;
+  - the maintenance visit service is looked up by name and must already exist;
+  - checklist steps, tools and inspection checks are reference-only;
+  - blanking a required number or choice is an error.
+- **Clients:**
+  - Import is superadmin only, matching `AdminClientsViewSet`. Export follows the user directory permission.
+  - A new client gets an active, verified account with no usable password, and no email is sent. The owner chose "admin invites later". No admin "send link" button exists yet, so the client uses **Forgot password**, which works because the account is active and verified. The unverified-client cleanup does not touch these accounts (test).
+  - The email of an existing client cannot be changed by import. Mobile number validation is shared with the app.
+- **Known risk:** an imported client counts as verified on the administrator's word. A wrong address in the old data means the owner of that address can claim the account through Forgot password. Check emails before importing. A "Send set-password link" button in User Management is an optional follow-up.
+- **Validation (actually run, 2026-11-23):**
+  - `manage.py test api.test_data_exchange`: 28 OK (adds 4 Services and 5 Clients tests).
+  - `npm run build:frontend`: built.
+  - Playwright 74 (new), 73, 22 (admin and superadmin), 33 (admin and superadmin), and 09 `admin / services` and `admin / user management` at desktop and mobile: 10 passed.
+- **Change ledger:**
+  - Backend: `backend/api/data_exchange/{engine,views,services,clients}.py`, `backend/api/test_data_exchange.py`.
+  - Frontend: `frontend/src/pages/admin/{AdminServices,AdminUserManagement}.jsx`.
+  - E2E: `e2e/74-services-clients-excel.spec.js`.
+  - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+- **Next:** old service records, import only (needs the owner's old-data columns; adds a `request_source` choice `imported`, which means a small migration).

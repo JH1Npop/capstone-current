@@ -18,7 +18,9 @@ import {
   INVENTORY_MANAGE_CAPABILITIES,
   INVENTORY_VIEW_CAPABILITIES,
   SERVICE_CATALOG_MANAGE_CAPABILITIES,
+  SERVICE_CATALOG_VIEW_CAPABILITIES,
 } from '../../rbac';
+import ExcelImportExport from '../../components/shared/ExcelImportExport';
 
 const DEFAULT_SERVICE_FORM = {
   name: '',
@@ -1272,6 +1274,13 @@ export default function AdminServices() {
               <option value="all">All Services ({services.length})</option>
             </select>
           </label>
+          <ExcelImportExport
+            dataset="services"
+            label="Services"
+            canExport={hasAnyCapability(user, SERVICE_CATALOG_VIEW_CAPABILITIES)}
+            canImport={canManageServices}
+            onImported={() => load()}
+          />
           {canManageServices ? (
             <button
               type="button"
