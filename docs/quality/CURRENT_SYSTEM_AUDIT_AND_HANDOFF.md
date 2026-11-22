@@ -7705,3 +7705,25 @@ Change ledger:
   - 13.A0 / 13.S0 (Calendar): date-dependent test. On 23 November today's cell is below the 900 px window and `mouse.click` does not scroll. It now scrolls the cell into view first. Both passed.
   - 37 (Technician Schedule): date-dependent test. When today + 8 days is next month, the page keeps the shown month after Back, so counting clicks overshot to January. It now moves by the month heading (`goToMonth`). Its Navigate click is scoped to the calendar cell, because Upcoming Tasks has a second button for the same job. Passed.
 - No application code changed for these; only `e2e/03-admin-workspace.spec.js`, `e2e/13-client-request-and-calendar-controls.spec.js` and `e2e/37-technician-schedule-controls.spec.js`.
+
+## Deployment record 2026-11-23
+
+- **Owner approval:** "Deploy to staging after tests pass" (2026-11-23).
+- **Pre-release checks (run this session):**
+  - Full backend suite: 1059 OK (7 skipped).
+  - Full Playwright suite: 378/386, and the other 8 pass alone or after the test fixes in `8157a9c`.
+  - `origin/staging-deploy` (`a185375`) tree equals branch commit `3e3a8fc`, so the merge brings only this branch's changes.
+  - No migrations in the release.
+  - The Aiven host resolved via 8.8.8.8 (powered on).
+- **Release content:**
+  - Excel import and export for inventory, services and clients, plus the new `openpyxl`, `et-xmlfile` and `defusedxml` dependencies.
+  - E2E helper cleanup and test fixes.
+- **Released:** merge `4f6a8d0` (tree equals branch `8157a9c`) pushed to `origin/staging-deploy` (`a185375..4f6a8d0`).
+- **Live check (about 04:00 Manila):**
+  - `GET /api/data-exchange/inventory/export/` went from 404 to 401 about 90 s after the push.
+  - `/api/health/readiness/`: database, cache, realtime and storage all ready.
+  - The staging frontend returns 200 and its `AdminInventory` chunk loads `ExcelImportExport-Cz8eNkfx.js` ("Import from Excel").
+- **Still to do:**
+  - Hand check on staging: export, edit in Excel desktop or mobile, then import.
+  - `pypdf` upgrade decision.
+  - Paper: one functional requirement for Excel import and export.
