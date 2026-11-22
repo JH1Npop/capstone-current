@@ -40,6 +40,16 @@ const monthsFromNow = (dateKey) => {
   return (year * 12 + (month - 1)) - (now.getFullYear() * 12 + now.getMonth());
 };
 
+// After Back the page may keep the month it showed, so move by the heading rather than by count.
+const goToMonth = async (page, nextButton, dateKey) => {
+  const target = new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  for (let step = 0; step < 24; step += 1) {
+    if (await page.getByRole('heading', { name: target }).isVisible()) return;
+    await nextButton.click();
+  }
+  throw new Error(`The schedule never reached ${target}.`);
+};
+
 test.describe('Technician schedule controls', () => {
   test.describe.configure({ timeout: 360000 });
 
@@ -129,14 +139,15 @@ test.describe('Technician schedule controls', () => {
     await expect(page).toHaveURL(new RegExp(`/technician/my-jobs\\?ticketId=${upcoming.id}`));
     await page.goBack();
     await expect(next).toBeVisible();
-    for (let step = 0; step < monthsFromNow(upcoming.date); step += 1) await next.click();
-    await page.getByRole('button', { name: `Navigate to ${code(upcoming.id)}` }).click();
+    await goToMonth(page, next, upcoming.date);
+    // The calendar cell's button; Upcoming Tasks below has its own when the job is in view.
+    await cell.getByRole('button', { name: `Navigate to ${code(upcoming.id)}` }).click();
     await expect(page).toHaveURL(new RegExp(`/technician/map-navigation\\?ticketId=${upcoming.id}`));
     await page.goBack();
     await expect(next).toBeVisible();
 
     // ── Upcoming Tasks: from today on and not finished ──
-    for (let step = 0; step < monthsFromNow(upcoming.date); step += 1) await next.click();
+    await goToMonth(page, next, upcoming.date);
     const upcomingSection = page.locator('div.border-t').filter({ has: page.getByRole('heading', { name: 'Upcoming Tasks' }) });
     await expect(upcomingSection.getByRole('button', { name: `Open ${code(upcoming.id)}` })).toBeVisible();
     await expect(upcomingSection.getByRole('button', { name: `Open ${code(finished.id)}` })).toHaveCount(0);

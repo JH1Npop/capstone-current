@@ -7695,3 +7695,13 @@ Change ledger:
   - E2E: `e2e/74-services-clients-excel.spec.js`.
   - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
 - **Old service records: not built (owner decision 2026-11-23).** The owner has no old records to bring in, so this was dropped. If old data turns up, build it as an import-only dataset matching those columns (planned marker: `ServiceRequest.request_source = "imported"`, a small migration; counted in sales/demand history, not SLA).
+
+## 2026-11-23 Full test runs before the staging release
+
+- **Backend (`manage.py test`, all apps):** Ran 1059 tests, OK (skipped=7, the PostgreSQL-only tests).
+- **Playwright full suite (386 tests, 1.3 h, 02:21-03:35 Manila):** 378 passed, 8 failed. Each failure was rerun alone:
+  - 11.5, 26, 35, 45: passed alone (flakes under load; 11.5 failed with `ERR_NETWORK_IO_SUSPENDED`, the machine pausing network).
+  - 3.8b (Inventory Manage dialog): outdated test. Since `e976904` (2026-11-19) `fetchAllPages` adds `&page_size=200`, so the mocked `?item_id=N$` route no longer matched. The route now allows extra parameters. Passed.
+  - 13.A0 / 13.S0 (Calendar): date-dependent test. On 23 November today's cell is below the 900 px window and `mouse.click` does not scroll. It now scrolls the cell into view first. Both passed.
+  - 37 (Technician Schedule): date-dependent test. When today + 8 days is next month, the page keeps the shown month after Back, so counting clicks overshot to January. It now moves by the month heading (`goToMonth`). Its Navigate click is scoped to the calendar cell, because Upcoming Tasks has a second button for the same job. Passed.
+- No application code changed for these; only `e2e/03-admin-workspace.spec.js`, `e2e/13-client-request-and-calendar-controls.spec.js` and `e2e/37-technician-schedule-controls.spec.js`.
