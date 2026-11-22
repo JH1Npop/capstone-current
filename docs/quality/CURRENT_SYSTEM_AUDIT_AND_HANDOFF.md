@@ -2,7 +2,7 @@
 
 Status: **Current contract / living document**
 Last updated: **2026-11-23 (Excel import and export part 1: Inventory; E2E suite cleanup) Asia/Manila**
-Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients are built and validated; import-only old service records follow (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
+Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients (`ae7fe28`) are built and validated; old-records import dropped (owner has no old data) (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
 
@@ -7694,4 +7694,4 @@ Change ledger:
   - Frontend: `frontend/src/pages/admin/{AdminServices,AdminUserManagement}.jsx`.
   - E2E: `e2e/74-services-clients-excel.spec.js`.
   - Docs: `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
-- **Next:** old service records, import only (needs the owner's old-data columns; adds a `request_source` choice `imported`, which means a small migration).
+- **Old service records: not built (owner decision 2026-11-23).** The owner has no old records to bring in, so this was dropped. If old data turns up, build it as an import-only dataset matching those columns (planned marker: `ServiceRequest.request_source = "imported"`, a small migration; counted in sales/demand history, not SLA).
