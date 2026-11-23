@@ -1,7 +1,7 @@
 # Current System Audit and Handoff
 
 Status: **Current contract / living document**
-Last updated: **2026-11-23 (Excel import and export part 1: Inventory; E2E suite cleanup) Asia/Manila**
+Last updated: **2026-11-23 (pypdf security upgrade to 6.21.4; Excel import and export) Asia/Manila**
 Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients (`ae7fe28`) are built and validated; old-records import dropped (owner has no old data) (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
@@ -7658,7 +7658,7 @@ Change ledger:
   - Playwright 73 (new) and 23 (Inventory controls): 3 passed; after the review fixes, 73 and 09 `admin / inventory / desktop` and `mobile` (layout with the new toolbar buttons): 3 passed.
   - `pip-audit -r backend/requirements.txt`: the three new packages have no known vulnerabilities.
 - **Known risks and pending decisions:**
-  - **`pypdf==6.1.1` (already in use, not part of this change): `pip-audit` reports 101 known vulnerabilities, fixed in later 6.x releases.** Upgrading needs its own check of document generation (PDF template fill and field suggestions). Owner decision pending.
+  - **`pypdf==6.1.1` (already in use, not part of this change): `pip-audit` reports 101 known vulnerabilities, fixed in later 6.x releases.** Upgrading needs its own check of document generation (PDF template fill and field suggestions). Resolved 2026-11-23: upgraded to 6.21.4 (see "2026-11-23 pypdf security upgrade").
   - A bulk stock count can raise many low-stock notifications, the same as manual adjustments.
   - Services, Clients and old records are not built yet.
 - **Change ledger:**
@@ -7725,5 +7725,17 @@ Change ledger:
   - The staging frontend returns 200 and its `AdminInventory` chunk loads `ExcelImportExport-Cz8eNkfx.js` ("Import from Excel").
 - **Still to do:**
   - Hand check on staging: export, edit in Excel desktop or mobile, then import.
-  - `pypdf` upgrade decision.
+  - `pypdf` upgrade: done in the working tree (6.21.4), not yet deployed.
   - Paper: one functional requirement for Excel import and export.
+
+## 2026-11-23 pypdf security upgrade
+
+- **Why:** `pip-audit` reported 101 known vulnerabilities in `pypdf==6.1.1`, mostly crafted-PDF parsing problems (hangs, excessive memory). `pypdf` reads uploaded PDFs only in the document-template feature (`services/document_templates.py`, `pdf_document_generation.py`, `pdf_suggestions.py`), which needs the document-template capability, so exposure was limited to trusted staff uploads.
+- **Change:** `backend/requirements.txt` pins `pypdf==6.21.4`, the newest 6.x release. 7.x was not taken because a major version can change the API.
+- **Validation:**
+  - `pip-audit -r backend/requirements.txt`: no known vulnerabilities.
+  - PDF and document tests (`test_blank_suggestions`, `test_custom_documents`, `test_document_placeholder_catalog`, `test_document_template_infrastructure`, `test_dynamic_document_generation`, `test_import_legacy_document_templates`, `test_pdf_suggestions`, `test_plain_name_fields`, `test_private_document_storage`, `test_starter_design`): 91 OK.
+  - Full backend suite: 1059 tests OK (7 skipped).
+  - npm audit (frontend and root): 0 vulnerabilities (unchanged).
+- **Not deployed yet.** Render installs the new pin on the next push to `origin/staging-deploy`.
+- **Change ledger:** `backend/requirements.txt`, this handoff.
