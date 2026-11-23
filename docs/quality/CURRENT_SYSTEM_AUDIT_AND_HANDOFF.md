@@ -7725,7 +7725,7 @@ Change ledger:
   - The staging frontend returns 200 and its `AdminInventory` chunk loads `ExcelImportExport-Cz8eNkfx.js` ("Import from Excel").
 - **Still to do:**
   - Hand check on staging: export, edit in Excel desktop or mobile, then import.
-  - `pypdf` upgrade: done in the working tree (6.21.4), not yet deployed.
+  - `pypdf` upgrade: done (6.21.4), deployed to staging `d92a6c5`.
   - Paper: one functional requirement for Excel import and export.
 
 ## 2026-11-23 pypdf security upgrade
@@ -7737,5 +7737,5 @@ Change ledger:
   - PDF and document tests (`test_blank_suggestions`, `test_custom_documents`, `test_document_placeholder_catalog`, `test_document_template_infrastructure`, `test_dynamic_document_generation`, `test_import_legacy_document_templates`, `test_pdf_suggestions`, `test_plain_name_fields`, `test_private_document_storage`, `test_starter_design`): 91 OK.
   - Full backend suite: 1059 tests OK (7 skipped).
   - npm audit (frontend and root): 0 vulnerabilities (unchanged).
-- **Not deployed yet.** Render installs the new pin on the next push to `origin/staging-deploy`.
+- **Deployed to staging:** merge `d92a6c5` (tree equals branch `aad7a59`) pushed to `origin/staging-deploy` (`4f6a8d0..d92a6c5`); Aiven host resolved first. About 4 min later `/api/health/readiness/` reported database, cache, realtime and storage ready, and `/api/data-exchange/inventory/export/` returned 401. Hand check still open: upload a real PDF template on staging.
 - **Change ledger:** `backend/requirements.txt`, this handoff.
