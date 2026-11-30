@@ -7739,3 +7739,40 @@ Change ledger:
   - npm audit (frontend and root): 0 vulnerabilities (unchanged).
 - **Deployed to staging:** merge `d92a6c5` (tree equals branch `aad7a59`) pushed to `origin/staging-deploy` (`4f6a8d0..d92a6c5`); Aiven host resolved first. About 4 min later `/api/health/readiness/` reported database, cache, realtime and storage ready, and `/api/data-exchange/inventory/export/` returned 401. Hand check still open: upload a real PDF template on staging.
 - **Change ledger:** `backend/requirements.txt`, this handoff.
+
+## 2026-11-24 Client handover reset command
+
+- **Why:** the owner wants the deployed system clean before giving it to the client: no test accounts, no test jobs, and numbering restarted at REQ-0001 and TKT-0001, while keeping the service catalog and inventory.
+- **Why not `flush`:** `flush` also deletes migration-seeded setup (service catalog `0058`, inventory catalog `0008`, document templates `0065`, SLA rules, AdminSettings). `TRUNCATE ... CASCADE` also wipes the stock ledger and template rows through their SET_NULL user/ticket links. `createsuperuser` makes a `client`-role account.
+- **Change:** new command `backend/users/management/commands/reset_for_handover.py`.
+  - Dry run by default (prints the database target, kept accounts and row counts); `--confirm` deletes in one transaction.
+  - Keeps every `superadmin` account plus any `--keep <username>`; aborts with nothing deleted if there is no superadmin or a `--keep` name doesn't exist.
+  - Deletes requests, tickets (and everything that cascades from them), sales, documents, return requests, reservations, notifications, messages, support cases, after-sales, maintenance plans, installed equipment, solar estimates/projects, analytics rows, location history, activity and change logs, and all other accounts.
+  - Keeps service types, inventory items with their quantities and ledger (ledger rows lose their ticket/technician links via SET_NULL), settings, landing page, document templates, SLA rules and calendar closures. Sets `reserved_quantity` to 0.
+  - Turns off the per-row change-log, notification-push and crew-availability delete signals during the run (logs are wiped anyway).
+  - Restarts ID counters for every local app table (`sequence_reset_sql` on PostgreSQL, `sqlite_sequence` on SQLite), so the next request and ticket are ID 1. Sales record numbers are random and unaffected.
+- **How to run on staging (Render free plan has no Shell):** from the PC, in one terminal session only and never in `.env`: set `DATABASE_URL` to the Aiven URL and `ALLOW_REMOTE_DATABASE_IN_DEVELOPMENT=True`, run `manage.py reset_for_handover` (dry run), check the printed host and counts, take an Aiven backup, then rerun with `--confirm`. Uploaded media in Cloudinary is not deleted.
+- **Validation:**
+  - `users.test_reset_for_handover`: 5 OK (dry run, confirm, numbering restarts at 1, unknown `--keep` aborts, no superadmin aborts).
+  - On a copy of `db.e2e.sqlite3` after the full E2E run: deleted 14 requests, 11 tickets, 3 sales records, 192 notifications, 10 accounts and all logs; kept 8 service types, inventory item and ledger, 6 document templates, 5 SLA rules and settings; the next request and ticket were ID 1.
+- **Not done:** not run against staging. Committed 2026-11-30 (tests rerun: 5 OK, `manage.py check` clean).
+- **Change ledger:** `backend/users/management/commands/reset_for_handover.py`, `backend/users/test_reset_for_handover.py`, this handoff.
+
+## 2026-11-24 Full Playwright run and 10.2 date fix
+
+- **Full run** (PC kept awake with `SetThreadExecutionState` for the run only): 380 passed, 6 failed, 1.6 h.
+- **Reruns of the 6:** 1.4c, 3.9, 4.8, 7.8b and 47 passed alone (timing flakes: font load during a screenshot, an element still animating, a cold Vite start). 10.2 failed every time.
+- **10.2 cause and fix:** the test clicked the 7th open day of the current month in the client calendar; on 2026-11-24 fewer than 7 days were left. `e2e/10-major-flow-journey.spec.js` now waits for the calendar and moves to next month when fewer than 7 days are open. The whole spec then passed 2/2 (10.1 and 10.2). Test-only change; no app code changed.
+- **Change ledger:** `e2e/10-major-flow-journey.spec.js`, this handoff.
+
+## 2026-11-30 Full system run and month-end calendar test fixes
+
+- **Backend:** `manage.py test` all passed. **Full Playwright run:** all specs; 15 failures, all rerun.
+  - 10 were timeouts under load (`page.goto`/`waitForLoadState` in specs 01 and 03, analytics 3.10); all passed on rerun with no changes.
+  - 5 were date-dependent (10.1, 13.7-13.10): on 2026-11-29 too few open days were left in November for the test's chosen day.
+- **Fix (test-only, no app code):**
+  - `e2e/10-major-flow-journey.spec.js` 10.1 now moves to next month when fewer than 4 days are open (same pattern as the 10.2 fix).
+  - `e2e/13-client-request-and-calendar-controls.spec.js` `pickDate` moves to next month when the wanted index is not open.
+  - Rerun of every failed test: 40/40 passed.
+- **UI consistency scan (read-only, temporary spec deleted):** workspace titles, font and page background are consistent; buttons (brand-500 vs brand-600, 36-48 px, mixed corners), inputs, table headers, card corners and empty-state wording are not; Client Request Detail shows two h1s. No UI changed yet; proposed shared button/input styles in `index.css`, migrated page by page.
+- **Change ledger:** `e2e/10-major-flow-journey.spec.js`, `e2e/13-client-request-and-calendar-controls.spec.js`, this handoff.
