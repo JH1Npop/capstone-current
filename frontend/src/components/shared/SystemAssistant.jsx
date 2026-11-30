@@ -1174,7 +1174,9 @@ export default function SystemAssistant() {
         : selectedWorkspace === 'forecasting'
           ? forecastingRequest
           : fetchAdminAnalytics({ ...selectedFilters, workspace: selectedWorkspace });
-      const [data, activeWorkspaceData, forecastingData, dashboardData, performanceResponse, allTimePerformanceResponse] = await Promise.all([
+      // Each source loads on its own: an admin may hold analytics access without dashboard access,
+      // and one refused source must not stop the assistant from using the others.
+      const settled = await Promise.allSettled([
         overviewRequest,
         activeWorkspaceRequest,
         forecastingRequest,
@@ -1183,6 +1185,10 @@ export default function SystemAssistant() {
         api.get('/services/technician-performance/performance_breakdown/', { params: { period: 'all' } })
       ]);
       if (loadId !== loadRequestRef.current) return;
+      // The overview is the assistant's core data; without it there is nothing to answer from.
+      if (settled[0].status === 'rejected') throw settled[0].reason;
+      const [data, activeWorkspaceData, forecastingData, dashboardData, performanceResponse, allTimePerformanceResponse] = settled
+        .map((result) => (result.status === 'fulfilled' ? result.value : null));
       setAnalytics({
         ...(data || {}),
         activeWorkspace: activeWorkspaceData || {},

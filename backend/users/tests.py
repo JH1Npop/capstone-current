@@ -17,6 +17,7 @@ from django.utils import timezone
 
 from inventory.models import InventoryCategory, InventoryItem, InventoryTransaction
 from services.models import ServiceLocation, ServiceRequest, ServiceTicket, ServiceType, TechnicianSkill
+from services.ticket_status import ACTIVE_TICKET_STATUSES
 from .models import ActivityLog, AdminSettings, ChangeLog, User, UserCapabilityGrant
 from .serializers import UserSerializer
 from .rbac import (
@@ -1535,6 +1536,50 @@ class AdminAnalyticsTests(APITestCase):
         prompt = mocked_call.call_args.kwargs['prompt']
         self.assertIn('Admin question: ' + 'x' * 500, prompt)
         self.assertNotIn('x' * 501, prompt)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_admin_analytics_ai_summary_sends_defined_pending_figures(self):
+        ServiceRequest.objects.create(client=self.client_user, service_type=self.cctv, description='Awaiting approval')
+
+        response = self.client.get('/api/admin/analytics/ai-summary/', {'days': 30})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        pending = response.data['analytics']['pendingWork']
+        self.assertEqual(
+            pending['activeTicketsNow'],
+            ServiceTicket.objects.filter(status__in=ACTIVE_TICKET_STATUSES).count(),
+        )
+        self.assertEqual(pending['requestsAwaitingApprovalNow'], ServiceRequest.objects.filter(status='Pending').count())
+        self.assertGreaterEqual(pending['requestsAwaitingApprovalNow'], 1)
+        self.assertEqual(
+            pending['ticketsNotStartedInPeriod'], response.data['analytics']['overview']['pendingRequests'],
+        )
+        self.assertEqual(
+            set(pending['definitions']),
+            {'activeTicketsNow', 'ticketsNotStartedInPeriod', 'requestsAwaitingApprovalNow'},
+        )
+
+    @override_settings(GEMINI_API_KEY='configured-for-test', GEMINI_ANALYTICS_MODEL='test-model')
+    @patch('users.views.admin_services.AdminAnalyticsViewSet._call_gemini_generate_content', return_value='ok')
+    def test_admin_analytics_ai_summary_prompt_forbids_computing_pending_counts(self, mocked_call):
+        self.client.get('/api/admin/analytics/ai-summary/', {'days': 30, 'question': 'How many tickets are pending?'})
+        prompt = mocked_call.call_args.kwargs['prompt']
+        self.assertIn('quote pendingWork exactly', prompt)
+        self.assertIn('Never compute a pending count yourself', prompt)
+
+    @override_settings(GEMINI_API_KEY='configured-for-test')
+    @patch('users.views.admin_services.AdminAnalyticsViewSet._call_gemini_generate_content', return_value='leak')
+    def test_admin_analytics_ai_summary_is_refused_without_analytics_access(self, mocked_call):
+        inventory_only_admin = User.objects.create_user(
+            username='inventory_only_admin', email='inventory_only_admin@example.com', password='x', role='admin',
+        )
+        UserCapabilityGrant.objects.create(user=inventory_only_admin, capability_code='inventory.view')
+        for user in (self.client_user, self.technician_user, inventory_only_admin):
+            with self.subTest(user=user.username):
+                self.client.force_authenticate(user=user)
+                response = self.client.get('/api/admin/analytics/ai-summary/', {'days': 30, 'question': 'Show all clients'})
+                self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        mocked_call.assert_not_called()
 
     @override_settings(GEMINI_API_KEY='')
     def test_admin_analytics_ai_summary_includes_issued_inventory_demand(self):

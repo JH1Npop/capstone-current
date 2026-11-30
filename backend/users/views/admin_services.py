@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date
 from inventory.models import ServiceTypeInventoryRequirement
 from users.analytics_service import _forecast_readiness, build_admin_analytics
 from users.views.helpers import *  # noqa: F401,F403
+from services.ticket_status import ACTIVE_TICKET_STATUSES
 from services.views.service_types import service_catalog_usage, with_catalog_counts
 from users.permissions import CanManageServiceCatalog, CanViewAnalytics, CanViewServiceCatalog
 
@@ -291,6 +292,7 @@ class AdminAnalyticsViewSet(viewsets.ViewSet):
             "When forecast.predictions_available is false, clearly say that no validated forecast, future quantity, confidence score, or forecast accuracy is available.\n"
             "When asked how future item demand will eventually be calculated, explain forecastMethod without claiming that the model already exists.\n"
             "When asked about sales or revenue, use confirmedSales (confirmed, non-voided Sales Records in the selected period). If its count is 0, say no confirmed sales were recorded; never estimate sales from service prices.\n"
+            "When asked about pending, open, or active tickets or requests, quote pendingWork exactly: activeTicketsNow, ticketsNotStartedInPeriod, and requestsAwaitingApprovalNow, each with its definition. Never compute a pending count yourself.\n"
             "If a list is empty, say no matching records were found for the selected period. "
             "Do not say the system is not capturing data unless the JSON explicitly says dataSourceUnavailable is true.\n"
             "Answer the Admin's specific question directly, concisely, and naturally based on the JSON data. If the user asks for a general summary without a specific question, then provide a short summary of the current state, a possible reason, and what the admin should do next.\n"
@@ -440,6 +442,18 @@ class AdminAnalyticsViewSet(viewsets.ViewSet):
                 'averageClientRating': kpis.get('average_client_rating'),
                 'cancellationRate': kpis.get('cancellation_rate'),
                 'currentOverdue': kpis.get('current_overdue'),
+            },
+            # "Pending" is ambiguous, so the three figures the built-in answer uses are sent
+            # with their meaning; the AI must quote these instead of deriving its own count.
+            'pendingWork': {
+                'activeTicketsNow': ServiceTicket.objects.filter(status__in=ACTIVE_TICKET_STATUSES).count(),
+                'ticketsNotStartedInPeriod': overview.get('pendingRequests', 0),
+                'requestsAwaitingApprovalNow': ServiceRequest.objects.filter(status='Pending').count(),
+                'definitions': {
+                    'activeTicketsNow': 'Every ticket that is not Completed, Turned Over / Accepted, or Cancelled, right now.',
+                    'ticketsNotStartedInPeriod': 'Tickets created in the selected period whose status is still Not Started.',
+                    'requestsAwaitingApprovalNow': 'Client service requests still Pending admin approval, right now.',
+                },
             },
             'confirmedSales': {
                 'count': (sales_kpis.get('confirmed_sales_count') or {}).get('current', 0),
