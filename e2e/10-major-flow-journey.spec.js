@@ -55,7 +55,11 @@ test.describe('Major flow journey through the real UI', () => {
     await clientPage.getByPlaceholder('House number, street, barangay, or nearby landmark').fill('Journey Street, Brgy. Pulo');
     await clientPage.getByPlaceholder('Enter city name').fill('Cabuyao');
     await clientPage.getByPlaceholder('Enter province name').fill('Laguna');
-    await clientPage.locator('[role="gridcell"]:not([disabled])').nth(3).click();
+    // Late in the month fewer than four days are still open, so pick from next month.
+    const firstOpenDays = clientPage.locator('[role="gridcell"]:not([disabled])');
+    await expect(firstOpenDays.first()).toBeVisible();
+    if (await firstOpenDays.count() < 4) await clientPage.getByRole('button', { name: 'Next month' }).click();
+    await firstOpenDays.nth(3).click();
     await clientPage.getByPlaceholder('Describe the work needed or anything the team should know before visiting').fill(marker);
     await clientPage.getByRole('button', { name: 'Use My Location' }).click();
     await clientPage.getByRole('button', { name: 'Create Service Request' }).click();
@@ -256,7 +260,11 @@ test.describe('Major flow journey through the real UI', () => {
     await clientPage.getByPlaceholder('House number, street, barangay, or nearby landmark').fill('Inspection Lane, Brgy. Pulo');
     await clientPage.getByPlaceholder('Enter city name').fill('Cabuyao');
     await clientPage.getByPlaceholder('Enter province name').fill('Laguna');
-    await clientPage.locator('[role="gridcell"]:not([disabled])').nth(6).click();
+    // Late in the month fewer than seven days are still open, so pick from next month.
+    const openDays = clientPage.locator('[role="gridcell"]:not([disabled])');
+    await expect(openDays.first()).toBeVisible();
+    if (await openDays.count() < 7) await clientPage.getByRole('button', { name: 'Next month' }).click();
+    await openDays.nth(6).click();
     await clientPage.getByPlaceholder('Describe the work needed or anything the team should know before visiting').fill(marker);
     await clientPage.getByRole('button', { name: 'Use My Location' }).click();
     await clientPage.getByRole('button', { name: 'Create Service Request' }).click();

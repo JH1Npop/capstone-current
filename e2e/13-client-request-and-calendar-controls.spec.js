@@ -126,7 +126,13 @@ test.describe('Client New Request - every control', () => {
   const pickDate = async (page, index = 0) => {
     // Availability loads after the month appears and can switch dates off, so pin the date by its label first.
     await page.waitForTimeout(600);
-    const label = await page.locator('[role="gridcell"]:not([disabled])').nth(index).getAttribute('aria-label');
+    const openDays = page.locator('[role="gridcell"]:not([disabled])');
+    // Late in the month too few days are still open, so pick from next month.
+    if (await openDays.count() <= index) {
+      await page.getByRole('button', { name: 'Next month' }).click();
+      await page.waitForTimeout(600);
+    }
+    const label = await openDays.nth(index).getAttribute('aria-label');
     const cell = page.locator(`[role="gridcell"][aria-label="${label}"]`);
     await cell.click();
     await expect(cell).toHaveAttribute('aria-selected', 'true');
