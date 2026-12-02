@@ -752,7 +752,7 @@ export const fetchAdminAnalytics = async (period = 30, requestOptions = {}) => {
   }
 };
 
-export const fetchAdminAnalyticsAiSummary = async (period = 30, question = '') => {
+export const fetchAdminAnalyticsAiSummary = async (period = 30, question = '', previousQuestion = '') => {
   try {
     const params = typeof period === 'object' && period !== null
       ? {
@@ -789,6 +789,7 @@ export const fetchAdminAnalyticsAiSummary = async (period = 30, question = '') =
           question,
         }
       : { days: Math.max(1, Math.min(1095, Number(period) || 30)), question };
+    if (previousQuestion) params.previous_question = previousQuestion;
 
     const { data } = await api.get('/admin/analytics/ai-summary/', {
       params

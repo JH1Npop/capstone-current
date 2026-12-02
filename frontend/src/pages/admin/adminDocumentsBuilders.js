@@ -1,3 +1,4 @@
+import { formatMoneyInput } from '../../utils/moneyInput';
 import {
   createInitialForm,
   createInitialTdsForm,
@@ -203,6 +204,7 @@ export const buildTdsFormFromTicket = (ticket) => {
     sitePremisePlan: tds?.premise_type || getProjectDetail(ticket, 'premise_type') || '',
     sitePremiseCategory: tds?.premise_category || getProjectDetail(ticket, 'premise_category') || '',
     ownershipStatus: tds?.ownership_type || getProjectDetail(ticket, 'ownership_type', 'ownership_status') || '',
+    privateOrGovernmentType: tds?.private_or_government_type || '',
     primaryElectricSupply: tds?.primary_electric_supply || getProjectDetail(ticket, 'primary_electric_supply') || '',
     acSupplyType: tds?.ac_phase_power_supply || getProjectDetail(ticket, 'ac_phase_power_supply', 'ac_supply_type') || '',
     solarInstallLocation: tds?.solar_panel_installation_location || getProjectDetail(ticket, 'solar_install_location') || '',
@@ -268,7 +270,8 @@ export const calculateQuotationAmount = (quantity, unitPrice) => {
   if (quantityNumber == null || unitPriceNumber == null || quantityNumber <= 0 || unitPriceNumber < 0) {
     return '';
   }
-  return (quantityNumber * unitPriceNumber).toFixed(2);
+  // Shown and printed with thousands separators; parseQuotationNumber reads it back.
+  return formatMoneyInput((quantityNumber * unitPriceNumber).toFixed(2));
 };
 
 export const findQuotationInventoryItem = (inventoryItems = [], valueOrRow = '') => {
@@ -317,7 +320,7 @@ const findExactQuotationInventoryItem = (inventoryItems = [], row = {}) => {
 export const applyInventoryToQuotationRow = (row, inventoryItem) => {
   if (!inventoryItem) return row;
   const quantity = row.qty ?? row.quantity ?? '';
-  const unitPrice = String(inventoryItem.unit_price ?? '');
+  const unitPrice = formatMoneyInput(String(inventoryItem.unit_price ?? ''));
   return {
     ...row,
     inventoryItemId: inventoryItem.id,
@@ -493,7 +496,56 @@ export const buildCommissioningFormFromTicket = (ticket, existing = null) => {
   });
 };
 
-export const buildQuotationFormFromTicket = (ticket, quotationRecord, inventoryItems = []) => {
+const bomRowHasContent = (row) => ['description', 'qty', 'unitPrice', 'amount', 'inventoryItemId']
+  .some((key) => String(row?.[key] ?? '').trim());
+
+// Every service on the ticket's request (falls back to the main service).
+export const getTicketServiceIds = (ticket) => {
+  const items = [
+    ...(Array.isArray(ticket?.serviceItems) ? ticket.serviceItems : []),
+    ...(Array.isArray(ticket?.request_details?.service_items) ? ticket.request_details.service_items : []),
+  ];
+  const ids = items.map((item) => Number(item?.service_type ?? item?.service_type_id)).filter(Boolean);
+  if (ids.length) return [...new Set(ids)];
+  const main = Number(ticket?.serviceTypeId ?? ticket?.service_type_id ?? ticket?.request_details?.service_type_id
+    ?? (typeof ticket?.request_details?.service_type === 'number' ? ticket.request_details.service_type : 0));
+  return main ? [main] : [];
+};
+
+/**
+ * Quotation items from the services' standard equipment (Services → equipment): one row per item,
+ * quantities added across services, unit price from Inventory, amount worked out.
+ */
+export const buildServiceEquipmentBomRows = (requirements = [], serviceIds = [], inventoryItems = []) => {
+  const wanted = new Set(serviceIds.map(Number));
+  const byItem = new Map();
+  requirements
+    .filter((requirement) => wanted.has(Number(requirement?.service_type)))
+    .forEach((requirement) => {
+      const itemId = Number(requirement.item);
+      if (!itemId) return;
+      const entry = byItem.get(itemId) || { quantity: 0, name: requirement.item_name || '', sku: requirement.item_sku || '' };
+      entry.quantity += Number(requirement.quantity) || 1;
+      byItem.set(itemId, entry);
+    });
+  return [...byItem.entries()].map(([itemId, entry], index) => {
+    const row = {
+      id: `quote-bom-${index + 1}`,
+      itemNo: String(index + 1),
+      inventoryItemId: itemId,
+      sku: entry.sku,
+      description: entry.name,
+      unit: '',
+      qty: String(entry.quantity),
+      unitPrice: '',
+      amount: '',
+    };
+    const inventoryItem = inventoryItems.find((item) => Number(item.id) === itemId);
+    return inventoryItem ? applyInventoryToQuotationRow(row, inventoryItem) : row;
+  });
+};
+
+export const buildQuotationFormFromTicket = (ticket, quotationRecord, inventoryItems = [], serviceRequirements = []) => {
   const base = createInitialQuotationForm();
   const clientName = getTicketClientName(ticket);
   const serviceName = ticket?.service || ticket?.request_details?.service_type || 'Solar PV System';
@@ -511,9 +563,17 @@ export const buildQuotationFormFromTicket = (ticket, quotationRecord, inventoryI
   // Draft forms may inherit today's inventory catalog price; client-visible
   // records keep their saved unit price even if the catalog later changes.
   const hasCommercialSnapshot = ['Sent', 'Accepted', 'Rejected'].includes(quotationRecord?.status);
+  // A quotation with no items yet starts from the services' standard equipment.
+  const serviceEquipmentRows = !hasCommercialSnapshot && !(storedBomRows || []).some(bomRowHasContent)
+    ? buildServiceEquipmentBomRows(serviceRequirements, getTicketServiceIds(ticket), inventoryItems)
+    : [];
   const bomRows = hasCommercialSnapshot
     ? baseBomRows
-    : priceUnsavedQuotationRows(baseBomRows, inventoryItems);
+    : serviceEquipmentRows.length
+      ? serviceEquipmentRows
+      : priceUnsavedQuotationRows(baseBomRows, inventoryItems);
+  const equipmentTotal = serviceEquipmentRows.reduce((sum, row) => sum + (parseQuotationNumber(row.amount) || 0), 0);
+  const startingTotal = totalAmount || (equipmentTotal > 0 ? formatMoneyInput(equipmentTotal.toFixed(2)) : '');
 
   return {
     ...base,
@@ -525,7 +585,7 @@ export const buildQuotationFormFromTicket = (ticket, quotationRecord, inventoryI
     projectDescription: `SUPPLY, INSTALLATION AND COMMISSIONING OF ${serviceName || 'SOLAR PV SYSTEM'}`.toUpperCase(),
     priceRows: base.priceRows.map((row, index) => (
       index === 0
-        ? { ...row, totalPrice: totalAmount || row.totalPrice }
+        ? { ...row, totalPrice: startingTotal || row.totalPrice }
         : row
     )),
     bomRows,

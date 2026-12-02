@@ -7,6 +7,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import ConfirmationDialog from '../../components/shared/ConfirmationDialog';
 import { useAuth } from '../../context/AuthContext';
 import { formatRequestId, formatTicketId } from '../../utils/roleIds';
+import { formatMoneyInput, isCompleteMoneyInput, normalizeMoneyInput } from '../../utils/moneyInput';
 import SalesPaymentsPanel, { PaymentStatusBadge } from '../../components/sales/SalesPaymentsPanel';
 import {
   confirmSalesRecord,
@@ -37,26 +38,8 @@ const formatMoney = (value, currency = 'PHP') => {
   }
 };
 
-// Keep the API value free of presentation characters while showing familiar money grouping.
+// Money boxes show "150,000.50" and store "150000.50" (shared rule: utils/moneyInput.js).
 // SalesRecord.agreed_total allows 12 whole-number digits and two decimal places.
-const normalizeMoneyInput = (rawValue) => {
-  const ungrouped = String(rawValue ?? '').trim().replace(/,/g, '');
-  if (ungrouped === '') return '';
-  if (!/^\d{0,12}(?:\.\d{0,2})?$/.test(ungrouped)) return null;
-
-  const [whole = '', fraction] = ungrouped.split('.');
-  const normalizedWhole = whole.replace(/^0+(?=\d)/, '') || '0';
-  return fraction === undefined ? normalizedWhole : `${normalizedWhole}.${fraction}`;
-};
-
-const formatMoneyInput = (value) => {
-  if (value === null || value === undefined || value === '') return '';
-  const [whole = '', fraction] = String(value).replace(/,/g, '').split('.');
-  const groupedWhole = (whole || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return fraction === undefined ? groupedWhole : `${groupedWhole}.${fraction}`;
-};
-
-const isCompleteMoneyInput = (value) => /^\d{1,12}(?:\.\d{1,2})?$/.test(String(value ?? ''));
 
 const activeRecordForTicket = (records, ticketId) => records.find((record) => (
   Number(record.ticket) === Number(ticketId) && ['draft', 'confirmed'].includes(record.status)

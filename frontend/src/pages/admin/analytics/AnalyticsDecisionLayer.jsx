@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import InfoTip from './InfoTip';
 import { FiAlertTriangle, FiArrowRight, FiCheckCircle } from 'react-icons/fi';
 import {
   Area,
@@ -33,7 +34,7 @@ function withAlpha(value, alpha) {
 }
 
 function VisualPanel({ title, note, children, className = '' }) {
-  return <section className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}><h2 className="text-base font-bold text-slate-900">{title}</h2><p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">{note}</p><div className="mt-4">{children}</div></section>;
+  return <section className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}><div className="flex items-center gap-1"><h2 className="text-base font-bold text-slate-900">{title}</h2><InfoTip text={note} label={`About ${title}`} /></div><div className="mt-4">{children}</div></section>;
 }
 
 function DemandFlowChart({ rows }) {
@@ -56,7 +57,7 @@ function ServiceDemandStack({ rows, services, periods }) {
 function ServiceOutcomeScatter({ rows }) {
   if (!rows.length) return <p className="p-8 text-center text-sm text-slate-500">No service outcomes exist for this period.</p>;
   const max = Math.max(1, ...rows.flatMap((row) => [Number(row.requests || 0), Number(row.completed || 0)]));
-  return <><div role="img" aria-label="Service request and completion output scatter plot" className="h-72"><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 700, height: 288 }}><ScatterChart margin={{ top: 10, right: 20, bottom: 28, left: 0 }}><CartesianGrid strokeDasharray="3 5" stroke="#e2e8f0" /><XAxis type="number" dataKey="requests" name="Requests" allowDecimals={false} domain={[0, max]} label={{ value: 'Requests received', position: 'bottom', offset: 8 }} /><YAxis type="number" dataKey="completed" name="Completed" allowDecimals={false} domain={[0, max]} /><ZAxis type="number" dataKey="requests" range={[80, 520]} /><ReferenceLine segment={[{ x: 0, y: 0 }, { x: max, y: max }]} stroke="#94a3b8" strokeDasharray="5 5" /><Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ active, payload }) => active && payload?.length ? <div className="rounded-xl border bg-white p-3 text-xs shadow-lg"><strong>{payload[0].payload.service_type}</strong><p>{payload[0].payload.requests} requests received</p><p>{payload[0].payload.completed} jobs completed</p></div> : null} /><Scatter data={rows} isAnimationActive={false}>{rows.map((row) => <Cell key={row.service_type_id} fill={asColor(row.color)} />)}</Scatter></ScatterChart></ResponsiveContainer></div><p className="text-xs leading-5 text-slate-500">Below the diagonal means completion output was lower than incoming requests in this period. These are period flows, not a conversion rate.</p></>;
+  return <><div role="img" aria-label="Service request and completion output scatter plot" className="h-72"><ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 700, height: 288 }}><ScatterChart margin={{ top: 10, right: 20, bottom: 28, left: 0 }}><CartesianGrid strokeDasharray="3 5" stroke="#e2e8f0" /><XAxis type="number" dataKey="requests" name="Requests" allowDecimals={false} domain={[0, max]} label={{ value: 'Requests received', position: 'bottom', offset: 8 }} /><YAxis type="number" dataKey="completed" name="Completed" allowDecimals={false} domain={[0, max]} /><ZAxis type="number" dataKey="requests" range={[80, 520]} /><ReferenceLine segment={[{ x: 0, y: 0 }, { x: max, y: max }]} stroke="#94a3b8" strokeDasharray="5 5" /><Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ active, payload }) => active && payload?.length ? <div className="rounded-xl border bg-white p-3 text-xs shadow-lg"><strong>{payload[0].payload.service_type}</strong><p>{payload[0].payload.requests} requests received</p><p>{payload[0].payload.completed} jobs completed</p></div> : null} /><Scatter data={rows} isAnimationActive={false}>{rows.map((row) => <Cell key={row.service_type_id} fill={asColor(row.color)} />)}</Scatter></ScatterChart></ResponsiveContainer></div><p className="text-xs text-slate-500">Below the line: fewer completed than received.</p></>;
 }
 
 function LocationTreemap({ rows }) {
@@ -98,9 +99,10 @@ export function NeedsAttentionPanel({ attention = {} }) {
     <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4" aria-labelledby="needs-attention-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-amber-600">Action queue</p>
-          <h2 id="needs-attention-title" className="text-base font-bold text-slate-900">Needs attention today</h2>
-          <p className="mt-1 text-xs text-slate-500">Ranked live operational signals. These counts are not all limited by the historical date range.</p>
+          <div className="flex items-center gap-1">
+            <h2 id="needs-attention-title" className="text-base font-bold text-slate-900">Needs attention today</h2>
+            <InfoTip text="Live counts ranked by urgency. Some are not limited by the selected dates." label="About Needs attention today" />
+          </div>
         </div>
         <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{items.length} {items.length === 1 ? 'area' : 'areas'}</span>
       </div>
@@ -131,7 +133,7 @@ export function DemandWorkspace({ data }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        {[['Requests received', requests, 'Selected period'], ['Completed work', completions, 'Completed during selected period'], ['Open-work gap', Math.max(0, requests - completions), 'Requests minus completions']].map(([label, value, note]) => <article key={label} className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm font-medium text-slate-500">{label}</p><p className="mt-1.5 text-3xl font-bold tabular-nums text-slate-900">{value}</p><p className="mt-auto pt-1 text-xs text-slate-500">{note}</p></article>)}
+        {[['Requests received', requests, 'Selected period'], ['Completed work', completions, 'Completed during selected period'], ['Open-work gap', Math.max(0, requests - completions), 'Requests minus completions']].map(([label, value, note]) => <article key={label} className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm font-medium text-slate-500">{label}</p><p className="mt-1.5 text-3xl font-bold tabular-nums text-slate-900">{value}</p></article>)}
       </div>
       <VisualPanel title="Demand flow" note="Requests received and completed work are separate period flows; the shaded shapes make widening gaps visible."><DemandFlowChart rows={trend} /></VisualPanel>
       <div className="grid gap-4 xl:grid-cols-2">
@@ -140,7 +142,7 @@ export function DemandWorkspace({ data }) {
         <VisualPanel title="Demand share by location" note="Larger rectangles represent more requests from the saved city/province."><LocationTreemap rows={matrix} /></VisualPanel>
         <VisualPanel title="Service-location concentration" note="Darker service-colored cells reveal combinations carrying more recorded demand."><ServiceLocationHeatmap rows={matrix} /></VisualPanel>
       </div>
-      <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><h2 className="text-sm font-bold text-slate-900">Measurement limits</h2><p className="mt-1 text-xs leading-5 text-slate-600">This workspace can show recorded demand, completion output, service mix, and location concentration. It does not claim a cause, future quantity, or staffing requirement unless the assistant has supporting data and the forecasting gates pass.</p></section>
+      <section className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3"><h2 className="text-sm font-bold text-slate-900">Measurement limits</h2><InfoTip label="About Measurement limits" text={"This workspace can show recorded demand, completion output, service mix, and location concentration. It does not claim a cause, future quantity, or staffing requirement unless the assistant has supporting data and the forecasting gates pass."} /></section>
     </div>
   );
 }

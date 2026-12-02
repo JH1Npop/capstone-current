@@ -48,6 +48,7 @@ export const TECHNICAL_DATA_SHEET_SCHEMA = Object.freeze({
     schemaField('sitePremisePlan', 'Site Premise Plan', 'text', 'technical_data_sheet.premise_type'),
     schemaField('sitePremiseCategory', 'Site Premise Category', 'text', 'technical_data_sheet.premise_category'),
     schemaField('ownershipStatus', 'Ownership Status', 'text', 'technical_data_sheet.ownership_type'),
+    schemaField('privateOrGovernmentType', 'Private / Government', 'text', 'technical_data_sheet.private_or_government_type'),
     schemaField('primaryElectricSupply', 'Primary Electric Supply', 'text', 'technical_data_sheet.primary_electric_supply'),
     schemaField('acSupplyType', 'AC Supply Type', 'text', 'technical_data_sheet.ac_phase_power_supply'),
     schemaField('solarInstallLocation', 'Solar Installation Location', 'text', 'technical_data_sheet.solar_panel_installation_location'),
@@ -111,7 +112,7 @@ export const createTdsPurposeRows = () => purposeLabels.map((label, index) => ({
 
 export const createTechnicalDataSheetDraft = () => ({
   lastName: '', firstName: '', middleName: '', companyName: '', contactLandline: '', mobileNumber: '', emailAddress: '',
-  sitePremisePlan: '', sitePremiseCategory: '', ownershipStatus: '', completeAddress: '', primaryElectricSupply: '',
+  sitePremisePlan: '', sitePremiseCategory: '', ownershipStatus: '', privateOrGovernmentType: '', completeAddress: '', primaryElectricSupply: '',
   acSupplyType: '', solarInstallLocation: '', rooftopType: '', averageMonthlyBill: '', electricityHoursPerDay: '',
   frequentBrownouts: '', brownoutFrequencyPerWeek: '', batteryPreference: '', loadRows: createTdsLoadRows(),
   hasGenerator: '', generatorBrandName: '', generatorCapacity: '', generatorFuelType: '', generatorDatePurchased: '',
@@ -162,6 +163,7 @@ export const buildTechnicalDataSheetRecord = (data, ticketId, status = 'draft') 
     premise_type: draft.sitePremisePlan || null,
     premise_category: draft.sitePremiseCategory || null,
     ownership_type: draft.ownershipStatus || null,
+    private_or_government_type: draft.privateOrGovernmentType || null,
     primary_electric_supply: draft.primaryElectricSupply || null,
     ac_phase_power_supply: draft.acSupplyType || null,
     solar_panel_installation_location: draft.solarInstallLocation || null,

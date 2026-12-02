@@ -332,8 +332,9 @@ class AnalyticsWorkspaceTests(APITestCase):
     def test_workspace_query_counts_are_bounded(self):
         moment = timezone.now()
         self.create_ticket(moment=moment, technician=self.tech)
-        # Sales has one fixed extra query for deposits kept after a cancelled job (2026-11-09).
-        ceilings = {'technicians': 20, 'demand': 28, 'sales': 26, 'inventory': 32, 'after_sales': 40, 'forecasting': 12}
+        # Sales has one fixed extra query for deposits kept after a cancelled job (2026-11-09)
+        # and one for the accepted quotation value in Financial data quality (2026-12-02).
+        ceilings = {'technicians': 20, 'demand': 28, 'sales': 27, 'inventory': 32, 'after_sales': 40, 'forecasting': 12}
         for workspace, ceiling in ceilings.items():
             with self.subTest(workspace=workspace):
                 with CaptureQueriesContext(connection) as queries:

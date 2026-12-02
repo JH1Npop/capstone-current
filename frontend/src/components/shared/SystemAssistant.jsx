@@ -442,9 +442,20 @@ const BUSINESS_SCOPE_PATTERN = new RegExp(String.raw`\b(?:${BUSINESS_SCOPE_WORDS
 const GREETING_PATTERN = /^\s*(hi|hello|hey|good (morning|afternoon|evening|day)|thanks?|thank you|salamat|kumusta)\b/;
 const GREETING_RESPONSE = 'Hello! Ask me about your AFN data, for example: "How many requests did we get this month?", "Which service is requested the most?", "Who is the busiest technician?", or "Show the request trend".';
 
+// Asking what the shown data means ("explain the data inside it", "ipaliwanag", "translate") is in scope:
+// the backend answers only from the loaded analytics summary.
+const EXPLAIN_TERMS = [
+  'explain', 'interpret', 'meaning', 'mean?', 'what does', 'what do', 'break down', 'breakdown', 'describe', 'tell me about',
+  'data', 'datas', 'number', 'figure', 'chart', 'graph', 'card', 'table', 'item', 'projected', 'projection', 'stock', 'shortage',
+  'translate', 'tagalog', 'filipino', 'ipaliwanag', 'paliwanag', 'ibig sabihin', 'isalin', 'datos', 'ano ang', 'ano yung', 'bakit',
+];
+
 function isAnalyticsForecastQuestion(text) {
-  return includesAny(text, ANALYTICS_SCOPE_TERMS) || BUSINESS_SCOPE_PATTERN.test(text);
+  return includesAny(text, ANALYTICS_SCOPE_TERMS) || includesAny(text, EXPLAIN_TERMS) || BUSINESS_SCOPE_PATTERN.test(text);
 }
+
+// A short follow-up that points back at the last question ("it", "that", "those", "iyan").
+const FOLLOW_UP_PATTERN = /(it|its|that|this|those|these|them|there|more|again|iyan|yan|iyon|yun|ito|nito|niyan)/;
 
 function findKnowledgeAnswer(text) {
   const routeIntent = includesAny(text, ['where', 'open', 'page', 'route', 'link', 'go to']);
@@ -1263,7 +1274,9 @@ export default function SystemAssistant() {
       return;
     }
 
-    if (!isAnalyticsForecastQuestion(text.toLowerCase())) {
+    const previousQuestion = [...messages].reverse().find((message) => message.sender === 'user')?.text || '';
+    const isFollowUp = Boolean(previousQuestion) && FOLLOW_UP_PATTERN.test(text.toLowerCase());
+    if (!isFollowUp && !isAnalyticsForecastQuestion(text.toLowerCase())) {
       setMessages((current) => [
         ...current,
         { sender: 'user', text },
@@ -1306,7 +1319,7 @@ export default function SystemAssistant() {
     setInput('');
 
     try {
-      const response = await fetchAdminAnalyticsAiSummary(assistantFilters, text);
+      const response = await fetchAdminAnalyticsAiSummary(assistantFilters, text, previousQuestion);
       const sourceLabel = response?.source === 'gemini' ? 'Gemini analytics explanation' : 'local analytics explanation';
       const answer = response?.source === 'gemini' && response?.summary
         ? withSource(response.summary, sourceLabel, response?.source === 'gemini' ? 'medium' : 'high')

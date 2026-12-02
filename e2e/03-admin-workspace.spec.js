@@ -1370,10 +1370,12 @@ test.describe('Admin Workspace - All Pages', () => {
     const bomTable = page.locator('table:has(> thead th:text-is("Unit Price (₱)"))').first();
     const firstBomRow = bomTable.locator(':scope > tbody > tr').first();
     await firstBomRow.getByLabel('BOM row 1 description', { exact: true }).fill(pricedItem.name);
-    await expect(firstBomRow.getByLabel('BOM row 1 unit price', { exact: true })).toHaveValue(String(pricedItem.unit_price));
+    // Money cells show thousands separators ("1,500.00").
+    const money = (value) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    await expect(firstBomRow.getByLabel('BOM row 1 unit price', { exact: true })).toHaveValue(money(pricedItem.unit_price));
     await expect(firstBomRow.getByLabel('BOM row 1 unit', { exact: true })).toHaveValue(pricedItem.unit_of_measurement);
     await firstBomRow.getByLabel('BOM row 1 quantity', { exact: true }).fill('2');
-    const expectedAmount = (Number(pricedItem.unit_price) * 2).toFixed(2);
+    const expectedAmount = money(Number(pricedItem.unit_price) * 2);
     await expect(firstBomRow.getByLabel('BOM row 1 total amount', { exact: true })).toHaveValue(expectedAmount);
     const priceTable = page.locator('table:has(> thead th:text-is("Total Amount"))').first();
     await expect(priceTable.locator(':scope > tbody > tr').first().locator('textarea').nth(2)).toHaveValue(expectedAmount);
@@ -1401,7 +1403,7 @@ test.describe('Admin Workspace - All Pages', () => {
     await expect(page.getByRole('status')).toContainText(/loaded saved draft/i, { timeout: 15000 });
     const reloadedBomRow = page.locator('table:has(> thead th:text-is("Unit Price (₱)"))').first().locator(':scope > tbody > tr').first();
     await expect(reloadedBomRow.getByLabel('BOM row 1 description', { exact: true })).toHaveValue(pricedItem.name);
-    await expect(reloadedBomRow.getByLabel('BOM row 1 unit price', { exact: true })).toHaveValue(String(pricedItem.unit_price));
+    await expect(reloadedBomRow.getByLabel('BOM row 1 unit price', { exact: true })).toHaveValue(money(pricedItem.unit_price));
     await expect(reloadedBomRow.getByLabel('BOM row 1 total amount', { exact: true })).toHaveValue(expectedAmount);
   });
 
@@ -1637,7 +1639,7 @@ test.describe('Admin Workspace - All Pages', () => {
     const askAssistant = page.getByRole('button', { name: 'Ask analytics assistant' });
     await expect(askAssistant).toBeEnabled({ timeout: 15000 });
     await askAssistant.click();
-    await expect(page.getByText(/forecast accuracy[^.]{0,60}(unavailable|not available)|no validated forecast accuracy/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(/forecast accuracy[^.]{0,60}(unavailable|not available)|no validated forecast accuracy|no validated forecast[^.]{0,80}forecast accuracy is available/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/next 7 days forecast/i)).toHaveCount(0);
     const assistantPanel = page.getByRole('heading', { name: 'Analytics Assistant' }).locator('xpath=ancestor::section');
     await expect(assistantPanel.locator('[class*="overflow-hidden"]')).toHaveCount(0);

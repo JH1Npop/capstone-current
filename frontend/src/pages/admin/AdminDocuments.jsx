@@ -1,3 +1,4 @@
+import { formatMoneyInput, normalizeMoneyInput } from '../../utils/moneyInput';
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FiCheckCircle, FiExternalLink, FiFileText, FiInfo, FiMinus, FiPlus, FiPrinter, FiRefreshCw, FiSend, FiSettings, FiTrash2, FiChevronDown, FiX } from 'react-icons/fi';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -73,7 +74,7 @@ import {
   saveInstallationContract,
   downloadTicketDocument,
 } from '../../api/services';
-import { fetchInventory } from '../../api/admin';
+import { fetchInventory, fetchServiceInventoryRequirements } from '../../api/admin';
 import {
   PAPER_SIZE_OPTIONS,
   TEMPLATE_OPTIONS,
@@ -965,6 +966,22 @@ function AutoGrowTextarea({ value, onChange, className, rows = 1, style, placeho
   );
 }
 
+// Money in a document: shown and saved with thousands separators ("150,000.00"), because the
+// generated Word/PDF prints the field as saved. Anything that is not an amount is ignored.
+function MoneyTextarea({ value, onChange, readOnly = false, ...props }) {
+  return (
+    <AutoGrowTextarea
+      {...props}
+      readOnly={readOnly}
+      value={formatMoneyInput(value)}
+      onChange={(raw) => {
+        const amount = normalizeMoneyInput(raw);
+        if (amount !== null) onChange(formatMoneyInput(amount));
+      }}
+    />
+  );
+}
+
 function TableCellInput({ value, onChange, readOnly = false, ariaLabel }) {
   return (
     <AutoGrowTextarea
@@ -1477,7 +1494,7 @@ function QuotationProposalPreview({
             <tr key={row.id}>
               <td><TableCellInput value={row.description} onChange={(value) => onTableRowChange('priceRows', row.id, 'description', value)} /></td>
               <td><TableCellInput value={row.unit} onChange={(value) => onTableRowChange('priceRows', row.id, 'unit', value)} /></td>
-              <td><TableCellInput value={row.totalPrice} onChange={(value) => onTableRowChange('priceRows', row.id, 'totalPrice', value)} /></td>
+              <td><MoneyTextarea rows={1} value={row.totalPrice} onChange={(value) => onTableRowChange('priceRows', row.id, 'totalPrice', value)} className="table-cell-input" /></td>
               <td className="table-actions-cell">
                 <div className="table-row-actions"><button type="button" onClick={() => onAddTableRow('price')} className="table-row-action table-row-add-action" title="Add price row" aria-label="Add price row"><FiPlus size={12} /></button><button type="button" onClick={() => onRemoveTableRow('priceRows', row.id)} className="table-row-action" title="Remove price row" aria-label="Remove price row"><FiTrash2 size={12} /></button></div>
               </td>
@@ -1499,11 +1516,11 @@ function QuotationProposalPreview({
       <table className="quotation-main-table">
         <colgroup>
           <col style={{ width: '7%' }} />
-          <col style={{ width: '47%' }} />
+          <col style={{ width: '40%' }} />
           <col style={{ width: '10%' }} />
-          <col style={{ width: '5%' }} />
+          <col style={{ width: '8%' }} />
           <col style={{ width: '13%' }} />
-          <col style={{ width: '10%' }} />
+          <col style={{ width: '14%' }} />
           <col style={{ width: '8%' }} />
         </colgroup>
         <thead className="quotation-table-head">
@@ -1533,8 +1550,8 @@ function QuotationProposalPreview({
               </td>
               <td><TableCellInput value={row.unit} onChange={(value) => onTableRowChange('bomRows', row.id, 'unit', value)} ariaLabel={`BOM row ${row.itemNo || ''} unit`} /></td>
               <td><TableCellInput value={row.qty} onChange={(value) => onTableRowChange('bomRows', row.id, 'qty', value)} ariaLabel={`BOM row ${row.itemNo || ''} quantity`} /></td>
-              <td><TableCellInput value={row.unitPrice} onChange={(value) => onTableRowChange('bomRows', row.id, 'unitPrice', value)} ariaLabel={`BOM row ${row.itemNo || ''} unit price`} /></td>
-              <td><TableCellInput value={row.amount} onChange={() => {}} readOnly ariaLabel={`BOM row ${row.itemNo || ''} total amount`} /></td>
+              <td><MoneyTextarea rows={1} value={row.unitPrice} onChange={(value) => onTableRowChange('bomRows', row.id, 'unitPrice', value)} className="table-cell-input" ariaLabel={`BOM row ${row.itemNo || ''} unit price`} /></td>
+              <td><TableCellInput value={formatMoneyInput(row.amount)} onChange={() => {}} readOnly ariaLabel={`BOM row ${row.itemNo || ''} total amount`} /></td>
               <td className="table-actions-cell">
                 <div className="table-row-actions"><button type="button" onClick={() => onAddTableRow('bom')} className="table-row-action table-row-add-action" title="Add item row" aria-label="Add item row"><FiPlus size={12} /></button><button type="button" onClick={() => onRemoveTableRow('bomRows', row.id)} className="table-row-action" title="Remove item row" aria-label="Remove item row"><FiTrash2 size={12} /></button></div>
               </td>
@@ -1958,6 +1975,10 @@ function TechnicalDataSheetPreview({ form, onFieldChange, onLoadRowChange, onPur
         Ownership:
         <AutoGrowTextarea rows={1} value={form.ownershipStatus} onChange={(value) => onFieldChange('ownershipStatus', value)} className="tds-line-input full" />
       </p>
+      <p className="tds-row tds-indent">
+        Private / Government:
+        <AutoGrowTextarea rows={1} value={form.privateOrGovernmentType} onChange={(value) => onFieldChange('privateOrGovernmentType', value)} className="tds-line-input full" ariaLabel="Private or government" />
+      </p>
       <p className="tds-question">
         3. Specify COMPLETE Address or Coordinates of Site Location:
       </p>
@@ -2200,7 +2221,7 @@ function InstallationContractPreview({ form, onFieldChange }) {
         <p className="contract-section-title">Payment Terms:</p>
         <p>
           3.1 The Client agrees to pay the Company the total amount of{' '}
-          <AutoGrowTextarea rows={1} value={form.totalContractAmount} onChange={(value) => onFieldChange('totalContractAmount', value)} className="contract-line-input medium" placeholder="[Total Contract Amount]" />{' '}
+          <MoneyTextarea rows={1} value={form.totalContractAmount} onChange={(value) => onFieldChange('totalContractAmount', value)} className="contract-line-input medium" placeholder="[Total Contract Amount]" />{' '}
           for the installation of the System, as specified in the attached quotation ({' '}
           <AutoGrowTextarea rows={1} value={form.appendices} onChange={(value) => onFieldChange('appendices', value)} className="contract-line-input short" placeholder="[Appendix A]" />).
         </p>
@@ -2607,6 +2628,7 @@ export default function AdminDocuments() {
   const [ticketSearch, setTicketSearch] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [inventoryItems, setInventoryItems] = useState([]);
+  const [serviceRequirements, setServiceRequirements] = useState([]);
   const dropdownRef = useRef(null);
   const ticketInputRef = useRef(null);
   // A custom document tab chosen before any ticket: show a note, and open its Fill window once a ticket is picked.
@@ -2644,6 +2666,10 @@ export default function AdminDocuments() {
     fetchInventory().then((items) => {
       if (isMounted) setInventoryItems(items);
     }).catch(console.error);
+    // Each service's standard equipment fills a new quotation's items.
+    fetchServiceInventoryRequirements().then((rows) => {
+      if (isMounted) setServiceRequirements(rows);
+    }).catch(() => {});
     return () => { isMounted = false; };
   }, []);
 
@@ -2781,6 +2807,15 @@ export default function AdminDocuments() {
           console.error('Failed to fetch inventory pricing for quotation', inventoryError);
         }
       }
+      let quotationRequirements = serviceRequirements;
+      if (!quotationRequirements.length) {
+        try {
+          quotationRequirements = await fetchServiceInventoryRequirements();
+          if (isCurrentRequest()) setServiceRequirements(quotationRequirements);
+        } catch {
+          quotationRequirements = [];
+        }
+      }
 
       let equipmentData = [];
       let quotationData = [];
@@ -2820,7 +2855,7 @@ export default function AdminDocuments() {
       );
       setCommissioningForm(buildCommissioningFormFromTicket(selectedTicket, commissioningSource));
       setCommissioningBaseline(buildCommissioningFormFromTicket(selectedTicket, commissioningSource));
-      setQuotationForm(buildQuotationFormFromTicket(selectedTicket, quotationData[0] || null, quotationInventoryItems));
+      setQuotationForm(buildQuotationFormFromTicket(selectedTicket, quotationData[0] || null, quotationInventoryItems, quotationRequirements));
       setTdsForm(buildTdsFormFromTicket(selectedTicket, prefill?.technical_data_sheet));
       setInstallationContractForm(buildInstallationContractFormFromTicket(selectedTicket, quotationData));
       setTurnoverForm(buildTurnoverFormFromTicket(selectedTicket, commissioningSource, prefill?.turnover_acceptance || null));
@@ -2835,7 +2870,7 @@ export default function AdminDocuments() {
       setForm(buildFormFromTicket(selectedTicketBase, []));
       setCommissioningForm(buildCommissioningFormFromTicket(selectedTicketBase));
       setCommissioningBaseline(buildCommissioningFormFromTicket(selectedTicketBase));
-      setQuotationForm(buildQuotationFormFromTicket(selectedTicketBase, null, inventoryItems));
+      setQuotationForm(buildQuotationFormFromTicket(selectedTicketBase, null, inventoryItems, serviceRequirements));
       setTdsForm(buildTdsFormFromTicket(selectedTicketBase));
       setInstallationContractForm(buildInstallationContractFormFromTicket(selectedTicketBase));
       setTurnoverForm(buildTurnoverFormFromTicket(selectedTicketBase));
@@ -3141,7 +3176,7 @@ export default function AdminDocuments() {
     }
     if (activeTemplate === 'quotation_proposal') {
       setQuotationForm(
-        selectedTicket ? buildQuotationFormFromTicket(selectedTicket, quotationRecords[0] || null, inventoryItems) : createInitialQuotationForm()
+        selectedTicket ? buildQuotationFormFromTicket(selectedTicket, quotationRecords[0] || null, inventoryItems, serviceRequirements) : createInitialQuotationForm()
       );
       return;
     }
@@ -3232,10 +3267,10 @@ export default function AdminDocuments() {
         return { ...current, [tableKey]: updatedRows };
       }
 
-      const total = updatedRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+      const total = updatedRows.reduce((sum, row) => sum + (parseQuotationNumber(row.amount) || 0), 0);
       const priceRows = current.priceRows.length
         ? current.priceRows.map((row, index) => (
-            index === 0 ? { ...row, totalPrice: total > 0 ? total.toFixed(2) : '' } : row
+            index === 0 ? { ...row, totalPrice: total > 0 ? formatMoneyInput(total.toFixed(2)) : '' } : row
           ))
         : current.priceRows;
       return { ...current, bomRows: updatedRows, priceRows };

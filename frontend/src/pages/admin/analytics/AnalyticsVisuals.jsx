@@ -1,4 +1,5 @@
 import { CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { prettyLabel } from './InfoTip';
 import { shortDate } from './analyticsFormat';
 
 const palette = ['#2563eb', '#0891b2', '#10b981', '#f59e0b', '#7c3aed', '#64748b'];
@@ -76,9 +77,9 @@ export function BarList({ rows = [], labelKey, valueKey, previousKey, color = '#
 
 export function DataChart({ data = [], category, currentKey, previousKey, currentName = 'Current', previousName = 'Previous', color = '#2563eb', ariaLabel, mode = 'bar' }) {
   if (mode !== 'donut') {
-    return <BarList rows={data} labelKey={category} valueKey={currentKey} previousKey={previousKey} color={color} currentName={currentName} previousName={previousName} ariaLabel={ariaLabel} />;
+    return <BarList rows={data.map((row) => ({ ...row, [category]: prettyLabel(row[category]) }))} labelKey={category} valueKey={currentKey} previousKey={previousKey} color={color} currentName={currentName} previousName={previousName} ariaLabel={ariaLabel} />;
   }
-  const rows = data.map((row, index) => ({ ...row, chartLabel: row[category] || 'Unspecified', chartIndex: index + 1, [currentKey]: toNumber(row[currentKey]), [previousKey]: toNumber(row[previousKey]) }));
+  const rows = data.map((row, index) => ({ ...row, chartLabel: prettyLabel(row[category]) || 'Unspecified', chartIndex: index + 1, [currentKey]: toNumber(row[currentKey]), [previousKey]: toNumber(row[previousKey]) }));
   const total = rows.reduce((sum, row) => sum + (row[currentKey] || 0), 0);
   const slices = rows.filter((row) => row[currentKey] > 0);
   if (!rows.length) return <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">No records match this period.</p>;
@@ -113,5 +114,5 @@ export function CapacityHeatmap({ data = [] }) {
 export function TechnicianScatter({ data = [] }) {
   const rows = data.filter((row) => Number(row.assigned_lead_jobs) > 0 && row.completion_rate != null);
   if (!rows.length) return <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">Assigned jobs and completion rates are needed for this comparison.</p>;
-  return <><div className="h-72"><ResponsiveContainer width="100%" height="100%"><ScatterChart margin={{ top: 15, right: 20, bottom: 28, left: 0 }}><CartesianGrid strokeDasharray="3 4" stroke="#e2e8f0" /><XAxis type="number" dataKey="assigned_lead_jobs" name="Assigned jobs" allowDecimals={false} tick={axisTick} tickLine={false} label={{ value: 'Assigned lead jobs', position: 'bottom', offset: 8, fontSize: 12, fill: '#64748b' }} /><YAxis type="number" dataKey="completion_rate" name="Completion" unit="%" domain={[0, 100]} tick={axisTick} tickLine={false} /><Tooltip contentStyle={tooltipStyle} content={({ active, payload }) => active && payload?.length ? <div className="rounded-xl border bg-white p-3 text-xs shadow-lg"><strong>{payload[0].payload.technician}</strong><p>{payload[0].payload.assigned_lead_jobs} assigned jobs</p><p>{format(payload[0].payload.completion_rate)}% completed</p></div> : null} /><Scatter data={rows} fill="#2563eb" isAnimationActive={false} /></ScatterChart></ResponsiveContainer></div><p className="text-xs leading-5 text-slate-500">Each point is a technician with assignments. Higher points have a larger completed share; farther right means more assignments. Exact values are in the leaderboard below.</p></>;
+  return <><div className="h-72"><ResponsiveContainer width="100%" height="100%"><ScatterChart margin={{ top: 15, right: 20, bottom: 28, left: 0 }}><CartesianGrid strokeDasharray="3 4" stroke="#e2e8f0" /><XAxis type="number" dataKey="assigned_lead_jobs" name="Assigned jobs" allowDecimals={false} tick={axisTick} tickLine={false} label={{ value: 'Assigned lead jobs', position: 'bottom', offset: 8, fontSize: 12, fill: '#64748b' }} /><YAxis type="number" dataKey="completion_rate" name="Completion" unit="%" domain={[0, 100]} tick={axisTick} tickLine={false} /><Tooltip contentStyle={tooltipStyle} content={({ active, payload }) => active && payload?.length ? <div className="rounded-xl border bg-white p-3 text-xs shadow-lg"><strong>{payload[0].payload.technician}</strong><p>{payload[0].payload.assigned_lead_jobs} assigned jobs</p><p>{format(payload[0].payload.completion_rate)}% completed</p></div> : null} /><Scatter data={rows} fill="#2563eb" isAnimationActive={false} /></ScatterChart></ResponsiveContainer></div><p className="text-xs text-slate-500">Each dot is a technician. Up = more completed; right = more jobs.</p></>;
 }

@@ -1,4 +1,5 @@
 import { CapacityHeatmap, DataChart, TechnicianScatter } from './AnalyticsVisuals';
+import InfoTip, { hasNumber } from './InfoTip';
 import {
   Area,
   AreaChart,
@@ -13,6 +14,7 @@ import {
 } from 'recharts';
 import { FiAlertCircle, FiCheckCircle, FiClock, FiPackage, FiUsers } from 'react-icons/fi';
 import { compactNumber, placeLabel, plural, shortDate } from './analyticsFormat';
+import ForecastStory from './ForecastStory';
 
 const tooltipStyle = {
   border: '1px solid #e2e8f0',
@@ -34,8 +36,10 @@ function money(value, currency) {
 function Panel({ title, note, children, className = '' }) {
   return (
     <section className={`min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}>
-      <h2 className="text-base font-bold text-slate-900">{title}</h2>
-      {note ? <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">{note}</p> : null}
+      <div className="flex items-center gap-1">
+        <h2 className="text-base font-bold text-slate-900">{title}</h2>
+        <InfoTip text={note} label={`About ${title}`} />
+      </div>
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -59,9 +63,10 @@ function Metric({ label, value, note, tone = 'blue', current = false, flag }) {
       <div className="flex items-center gap-2">
         <span className={`h-2 w-2 shrink-0 rounded-full ${palette.dot}`} aria-hidden="true" />
         <p className="min-w-0 text-sm font-medium leading-5 text-slate-600">{label}</p>
+        {note && !hasNumber(note) ? <InfoTip text={note} label={`About ${label}`} /> : null}
       </div>
-      <p className="mt-2 break-words text-xl font-bold leading-tight tabular-nums text-slate-900 sm:text-2xl">{value}</p>
-      {note || current ? <p className="mt-auto pt-1.5 text-xs leading-4 text-slate-500">{note || 'Live snapshot'}</p> : null}
+      <p className={`mt-2 whitespace-nowrap font-bold leading-tight tabular-nums text-slate-900 ${String(value ?? '').length > 11 ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'}`}>{value}</p>
+      {note && hasNumber(note) ? <p className="mt-auto pt-1.5 text-xs leading-4 text-slate-500">{note}</p> : null}
     </article>
   );
 }
@@ -153,7 +158,7 @@ export function TechnicianWorkspace({ data }) {
             <td className="px-3 py-3 font-semibold text-slate-400">{index + 1}</td><td className="px-3 py-3 font-semibold text-slate-900">{row.technician}</td>
             <td className="px-3 py-3">{row.assigned_lead_jobs}</td><td className="px-3 py-3">{row.completed_lead_jobs}</td><td className="px-3 py-3">{row.pending_lead_jobs}</td>
             <td className="px-3 py-3">{number(row.completion_rate, 1)}%</td><td className="px-3 py-3">{row.average_completion_hours == null ? '—' : `${row.average_completion_hours}h`}</td>
-            <td className="px-3 py-3">{row.actual_valid_work_hours == null ? 'Unavailable' : `${row.actual_valid_work_hours}h`}</td><td className="px-3 py-3">{row.estimated_scheduled_hours}h</td><td className="px-3 py-3">{number(row.client_rating, 2)} ({row.rating_count})</td>
+            <td className="px-3 py-3">{row.actual_valid_work_hours == null ? '—' : `${row.actual_valid_work_hours}h`}</td><td className="px-3 py-3">{row.estimated_scheduled_hours}h</td><td className="px-3 py-3">{number(row.client_rating, 2)} ({row.rating_count})</td>
             <td className="px-3 py-3">{row.checklist_compliance == null ? '—' : `${row.checklist_compliance}%`}</td><td className="px-3 py-3">{row.arrival_validation_success == null ? '—' : `${row.arrival_validation_success}%`}</td><td className="px-3 py-3">{row.crew_participation}</td>
           </tr>)}</tbody>
         </table></div> : <Empty />}
@@ -223,8 +228,24 @@ export function SalesWorkspace({ data }) {
         <Panel title="Sales by client type"><ComparisonBars data={(data.charts?.sales_by_client_type || []).map((row) => ({ ...row, type: row.client__client_profile__client_type ? row.client__client_profile__client_type[0].toUpperCase() + row.client__client_profile__client_type.slice(1) : 'Unspecified' }))} category="type" currentKey="amount" previousKey="unused" currentName="Confirmed amount" ariaLabel="Confirmed sales by client type" color="#059669" /></Panel>
         <Panel title="Sales composition" note="Uses valid SalesRecordLine totals; record totals are not duplicated across lines."><ComparisonBars data={(data.charts?.line_composition || []).map((row) => ({ ...row, type: row.line_type }))} category="type" currentKey="amount" previousKey="unused" currentName="Line amount" ariaLabel="Confirmed sales line composition" color="#2563eb" /></Panel>
       </div>
-      <Panel title="Financial data quality" note="Unavailable values remain unavailable rather than being inferred from text fields.">
-        <div className="grid gap-3 sm:grid-cols-3"><Metric label="Missing confirmed total" value={number(data.data_quality?.confirmed_missing_total)} tone="amber" flag={data.data_quality?.confirmed_missing_total} /><Metric label="Missing sale date" value={number(data.data_quality?.confirmed_missing_sale_date)} tone="amber" flag={data.data_quality?.confirmed_missing_sale_date} /><Metric label="Quotation money" value="Unavailable" tone="slate" note={data.data_quality?.quotation_money_reason} /></div>
+      <Panel title="Financial data quality" note="Checks that the money behind these figures is complete. Problems are counted here, never guessed.">
+        {(() => {
+          const quality = data.data_quality || {};
+          const missingTotal = Number(quality.confirmed_missing_total || 0);
+          const missingDate = Number(quality.confirmed_missing_sale_date || 0);
+          const unreadable = Number(quality.quotation_unreadable_total || 0);
+          const accepted = Number(quality.quotation_accepted_count || 0);
+          return <div className="grid gap-3 sm:grid-cols-3">
+            <Metric label="Sales missing a total" value={number(missingTotal)} tone={missingTotal ? 'amber' : 'green'} flag={missingTotal}
+              note={missingTotal ? 'Open these sales and enter the agreed total.' : 'Every confirmed sale has an amount.'} />
+            <Metric label="Sales missing a date" value={number(missingDate)} tone={missingDate ? 'amber' : 'green'} flag={missingDate}
+              note={missingDate ? 'Open these sales and enter the sale date.' : 'Every confirmed sale has a date.'} />
+            {quality.quotation_money_supported
+              ? <Metric label="Accepted quotation value" value={money(quality.quotation_accepted_amount, 'PHP')} tone={unreadable ? 'amber' : 'blue'} flag={unreadable}
+                  note={`${plural(accepted, 'accepted quotation')} created in this period${unreadable ? ` · ${plural(unreadable, 'quotation')} with a total that is not a valid amount (left out)` : ''}.`} />
+              : <Metric label="Quotation money" value="Unavailable" tone="slate" note={quality.quotation_money_reason} />}
+          </div>;
+        })()}
       </Panel>
     </div>
   );
@@ -290,7 +311,7 @@ export function AfterSalesWorkspace({ data }) {
         <Panel title="Maintenance by service"><ComparisonBars data={(data.maintenance_charts?.by_service_type || []).map((row) => ({ ...row, service: row.service_type__name }))} category="service" currentKey="count" previousKey="unused" currentName="Schedules" ariaLabel="Maintenance schedules by service type" /></Panel>
         <Panel title="Maintenance by risk level"><ComparisonBars data={(data.maintenance_charts?.by_risk_level || []).map((row) => ({ ...row, risk: row.risk_level ? row.risk_level[0].toUpperCase() + row.risk_level.slice(1) : 'Unspecified' }))} category="risk" currentKey="count" previousKey="unused" currentName="Schedules" ariaLabel="Maintenance schedules by risk level" color="#ef4444" /></Panel>
       </div>
-      <Panel title="Data coverage"><div className="grid gap-3 sm:grid-cols-3"><Metric label="Resolution observations" value={number(data.data_quality?.resolution_observations)} /><Metric label="Satisfaction responses" value={`${number(data.data_quality?.satisfaction_responses)} / ${number(data.data_quality?.satisfaction_population)}`} /><Metric label="Maintenance technician" value="Not applicable" tone="slate" note="Maintenance has no direct technician relationship" /></div></Panel>
+      <Panel title="Data coverage"><div className="grid gap-3 sm:grid-cols-2"><Metric label="Resolution observations" value={number(data.data_quality?.resolution_observations)} /><Metric label="Satisfaction responses" value={`${number(data.data_quality?.satisfaction_responses)} / ${number(data.data_quality?.satisfaction_population)}`} /></div></Panel>
     </div>
   );
 }
@@ -313,15 +334,6 @@ export function ForecastingWorkspace({ data }) {
     item: row.item__name || row.item__sku || 'Unspecified item',
   }));
   const itemReadiness = data.item_demand_readiness || {};
-  const publishedModels = (demandForecast.service_models || []).filter((row) => row.published);
-  const validationWapes = publishedModels.map((row) => Number(row.metrics?.wape_percent)).filter(Number.isFinite);
-  const averageWape = validationWapes.length ? validationWapes.reduce((total, value) => total + value, 0) / validationWapes.length : null;
-  const forecastMonthly = demandForecast.monthly || [];
-  const combinedMonthly = [
-    ...monthlyDemand.slice(-12).map((row) => ({ label: row.label, actual: row.requests, predicted: null })),
-    ...forecastMonthly.map((row) => ({ label: row.label, actual: null, predicted: row.predicted_requests })),
-  ];
-  const validationPoints = (demandForecast.validation_points || []).slice(-12);
   const locationOutlook = (demandForecast.location_outlook || []).map((row) => ({
     ...row,
     location_service: `${placeLabel(row.city, row.province)} · ${row.service_type || 'Unspecified'}`,
@@ -332,13 +344,15 @@ export function ForecastingWorkspace({ data }) {
   const historyProgress = forecast.required_history_months ? Math.min((forecast.history_months / forecast.required_history_months) * 100, 100) : 0;
   return (
     <div className="space-y-4">
-      <Metrics columns="xl:grid-cols-4">
-        <Metric label="Next 7 days" value={demandForecast.available ? number(demandForecast.next_7_days, 1) : 'Unavailable'} note={demandForecast.available ? 'Expected service requests' : 'Requires a validated model'} tone={demandForecast.available ? 'violet' : 'amber'} />
-        <Metric label="Next 30 days" value={demandForecast.available ? number(demandForecast.next_30_days, 1) : 'Unavailable'} note={demandForecast.available ? 'Expected service requests' : 'No fabricated quantity'} tone={demandForecast.available ? 'violet' : 'amber'} />
-        <Metric label="Published services" value={`${number(modelStatus.published_service_count)} / ${number(modelStatus.evaluated_service_count)}`} note="Each service is validated separately" tone="violet" />
-        <Metric label="Holdout WAPE" value={averageWape == null ? 'Unavailable' : `${number(averageWape, 1)}%`} note="Lower is better; calculated from unseen historical months" />
-      </Metrics>
+      <ForecastStory demandForecast={demandForecast} forecast={forecast} serviceMix={serviceMix} />
 
+      {demandForecast.available ? <>
+        <Panel title="Where the forecast requests may come from" note="The 30-day forecast shared out by each place's share of requests in the last 12 months. A rough guide, not a separate forecast.">
+          <ComparisonBars data={locationOutlook} category="location_service" currentKey="allocated_30_day_requests" previousKey="unused" currentName="Allocated 30-day requests" ariaLabel="Thirty day forecast allocated using historical service location density" color="#7c3aed" />
+        </Panel>
+      </> : null}
+
+      <p className="pt-2 text-xs font-bold uppercase tracking-wide text-slate-500">Behind the forecast</p>
       <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <Panel title="Forecast readiness" note="Predictions remain hidden until genuine history and a validated model are both available.">
         <div className={`rounded-2xl p-5 ${demandForecast.available ? 'bg-emerald-50' : 'bg-amber-50'}`}><p className="font-bold text-slate-900">{demandForecast.available ? 'Validated forecast available' : forecast.history_threshold_met ? 'History ready; model not publishable yet' : 'Insufficient historical data'}</p><p className="mt-2 text-sm leading-6 text-slate-600">{demandForecast.available ? `${demandForecast.method}. Generated ${demandForecast.generated_at ? new Date(demandForecast.generated_at).toLocaleString('en-PH') : 'recently'}.` : forecast.reason}</p></div>
@@ -354,47 +368,6 @@ export function ForecastingWorkspace({ data }) {
         </Panel>
       </div>
 
-      {demandForecast.available ? <>
-        <Panel title="Historical demand and six-month outlook" note="Solid blue is recorded demand. Dashed purple is the published seasonal-trend forecast; it is an estimate, not a guaranteed count.">
-          <div role="img" aria-label="Historical monthly requests and validated future demand forecast" className="h-80">
-            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1000, height: 320 }}>
-              <LineChart data={combinedMonthly} margin={{ left: -14, right: 22, top: 18 }}>
-                <CartesianGrid strokeDasharray="3 5" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Line type="monotone" dataKey="actual" name="Recorded requests" stroke="#2563eb" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="predicted" name="Forecast requests" stroke="#7c3aed" strokeWidth={3} strokeDasharray="8 5" dot={{ r: 4, fill: '#fff', strokeWidth: 2 }} connectNulls={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Panel title="Holdout backtest" note="Historical months are predicted without letting the model see their actual results first.">
-            {validationPoints.length ? <div role="img" aria-label="Holdout actual versus predicted request counts" className="h-72">
-              <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 700, height: 288 }}>
-                <LineChart data={validationPoints} margin={{ left: -14, right: 18, top: 14 }}>
-                  <CartesianGrid strokeDasharray="3 5" stroke="#e2e8f0" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Line type="monotone" dataKey="actual" name="Actual" stroke="#2563eb" strokeWidth={3} isAnimationActive={false} />
-                  <Line type="monotone" dataKey="predicted" name="Backtest prediction" stroke="#7c3aed" strokeWidth={3} strokeDasharray="8 5" isAnimationActive={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div> : <Empty title="No backtest points available" detail="A publishable model always includes stored holdout evidence." />}
-          </Panel>
-          <Panel title="Forecast by service" note="Each service must pass the evidence and backtesting rules independently.">
-            {(demandForecast.by_service || []).length ? <div className="space-y-3">{demandForecast.by_service.map((row) => <div key={row.service_type_id} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4"><p className="break-words font-bold text-slate-900">{row.service_type}</p><div className="mt-3 grid grid-cols-3 gap-2 text-sm"><div><p className="text-xs text-slate-500">7 days</p><strong>{number(row.next_7_days, 1)}</strong></div><div><p className="text-xs text-slate-500">30 days</p><strong>{number(row.next_30_days, 1)}</strong></div><div><p className="text-xs text-slate-500">WAPE</p><strong>{row.wape_percent == null ? '—' : `${number(row.wape_percent, 1)}%`}</strong></div></div></div>)}</div> : <Empty />}
-          </Panel>
-        </div>
-
-        <Panel title="Service-location demand allocation" note={demandForecast.location_method}>
-          <ComparisonBars data={locationOutlook} category="location_service" currentKey="allocated_30_day_requests" previousKey="unused" currentName="Allocated 30-day requests" ariaLabel="Thirty day forecast allocated using historical service location density" color="#7c3aed" />
-        </Panel>
-      </> : null}
-
       <Panel title="Historical monthly demand" note="Actual genuine service requests by month. Zero-height points reveal gaps in the stored history; this is not a forecast.">
         {monthlyDemand.length ? <div role="img" aria-label="Historical genuine service requests by month" className="h-80">
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1000, height: 320 }}>
@@ -403,15 +376,26 @@ export function ForecastingWorkspace({ data }) {
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} />
-              <Line type="monotone" dataKey="requests" name="Genuine requests" stroke="#2563eb" strokeWidth={3} dot={{ r: 4, fill: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false}>
-                <LabelList dataKey="requests" position="top" className="fill-slate-600 text-xs font-bold" />
+              <Line type="monotone" dataKey="requests" name="Genuine requests" stroke="#2563eb" strokeWidth={monthlyDemand.length > 24 ? 2 : 3} dot={monthlyDemand.length > 24 ? false : { r: 4, fill: '#fff', strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false}>
+                {monthlyDemand.length <= 24 ? <LabelList dataKey="requests" position="top" className="fill-slate-600 text-xs font-bold" /> : null}
               </Line>
             </LineChart>
           </ResponsiveContainer>
         </div> : <Empty title="No genuine request history" detail="Historical seed descriptions are excluded from forecast evidence." />}
-        {monthlyDemand.length ? <div className="mt-4 flex flex-wrap gap-2" aria-label="Monthly data continuity">
-          {monthlyDemand.map((row) => <span key={row.month} className={`rounded-full border px-2.5 py-1 text-xs font-bold ${row.has_data ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{row.label}: {row.has_data ? plural(row.requests, 'request') : 'Missing'}</span>)}
-        </div> : null}
+        {monthlyDemand.length ? (() => {
+          const missing = monthlyDemand.filter((row) => !row.has_data);
+          const range = `${monthlyDemand[0].label} – ${monthlyDemand[monthlyDemand.length - 1].label}`;
+          return <div className="mt-4" aria-label="Monthly data continuity">
+            <p className={`text-sm font-semibold ${missing.length ? 'text-rose-700' : 'text-emerald-700'}`}>
+              {missing.length
+                ? `${plural(missing.length, 'month')} of ${monthlyDemand.length} have no requests (${range}).`
+                : `All ${monthlyDemand.length} months have requests (${range}).`}
+            </p>
+            {missing.length ? <div className="mt-2 flex flex-wrap gap-2">
+              {missing.map((row) => <span key={row.month} className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">{row.label}: Missing</span>)}
+            </div> : null}
+          </div>;
+        })() : null}
       </Panel>
 
       <Panel title="Historical demand by service" note="All genuine request history, separated by primary service. Use the Service filter above to inspect one service.">

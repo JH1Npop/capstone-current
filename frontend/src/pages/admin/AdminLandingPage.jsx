@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/ui/MoneyInput';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { FiAlertCircle, FiCheckCircle, FiExternalLink, FiEye, FiPlus, FiSave, FiSun, FiTrash2, FiUploadCloud, FiX } from 'react-icons/fi';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -545,8 +546,8 @@ export default function AdminLandingPage() {
                     </div>
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                       <EditorField label="Product or promotion name"><input className={inputClass} value={promotion.name} maxLength={120} onChange={(event) => updatePromotion({ name: event.target.value })} /></EditorField>
-                      <EditorField label="Regular price (PHP)"><input type="number" min="0" className={inputClass} value={promotion.regularPrice} onChange={(event) => updatePromotion({ regularPrice: event.target.value })} /></EditorField>
-                      <EditorField label="Promotional price (PHP)"><input type="number" min="0" className={inputClass} value={promotion.promoPrice} onChange={(event) => updatePromotion({ promoPrice: event.target.value })} /></EditorField>
+                      <EditorField label="Regular price (PHP)"><MoneyInput className={inputClass} value={promotion.regularPrice} onValueChange={(amount) => updatePromotion({ regularPrice: amount })} /></EditorField>
+                      <EditorField label="Promotional price (PHP)"><MoneyInput className={inputClass} value={promotion.promoPrice} onValueChange={(amount) => updatePromotion({ promoPrice: amount })} /></EditorField>
                       <div className="md:col-span-2 lg:col-span-3">
                         <span className="text-sm font-medium text-slate-700">Promotion image</span>
                           <div className="mt-1 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">

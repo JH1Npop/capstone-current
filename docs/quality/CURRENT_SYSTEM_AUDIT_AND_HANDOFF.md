@@ -1,7 +1,7 @@
 # Current System Audit and Handoff
 
 Status: **Current contract / living document**
-Last updated: **2026-11-23 (pypdf security upgrade to 6.21.4; Excel import and export) Asia/Manila**
+Last updated: **2026-12-02 (operations history generator 2020-2026; job timeline, step trackers, office next-step notices, money inputs with separators; staging release 2a08837) Asia/Manila**
 Current objective (latest): **2026-11-23: Excel import and export. Inventory (`0c38cc6`), Services and Clients (`ae7fe28`) are built and validated; old-records import dropped (owner has no old data) (owner decisions in "2026-11-23 Excel import and export, part 1"). The E2E cleanup is committed (`d0b70f6`). Earlier: 2026-11-18/19 releases, see "Deployment record 2026-11-19".**
 
 ## Session summary 2026-11-14/15 (read this first)
@@ -7951,3 +7951,150 @@ Change ledger:
 ## 2026-12-02 Client Request Detail: "Rate This Service" centered
 
 - **Change (owner request, `frontend/src/pages/client/ClientRequestDetail.jsx`):** the heading, the "How would you rate this service?" prompt, the five stars, and the "Rating submitted" summary (stars, feedback, Edit Rating) are centered; the feedback box and Submit/Cancel buttons stay full width. No logic change. `npm run build:frontend` passes; E2E 47 and 51 only check the heading and the "View and rate" link (unaffected).
+
+## Deployment record 2026-12-02
+
+- Commit `9296983` on `feature/analytics-decision-workspace` (full job timeline, step trackers, office next-step notices, proof photo URL fix, quotation total format, multi-service equipment, UI fixes) pushed; merged into `staging-deploy` as `2a08837` (from a temporary worktree; `d92a6c5..2a08837`).
+- Before the push: `npm run test:backend` 1086 tests OK (7 skipped); `makemigrations --check` no changes; local `migrate --check` clean; Aiven host resolved.
+- No new migrations in this release; Render runs `migrate` on start.
+- Live check: before the push `GET /api/services/service-tickets/1/timeline/` on the staging backend was 404 (old release); at 13:48 it was 401 (new release) with liveness 200. The staging frontend's Login chunk contains the new top-right install button (`topRight`, "Install the app on this device").
+- **Owner still to do on staging:** in the Render shell run `python manage.py repair_proof_media_urls` (dry run, shows the count) then `python manage.py repair_proof_media_urls --apply`; correct any quotation whose total is malformed (like local QUO-0002 "1,500,00"), since edits are refused until the total is a valid amount.
+
+## 2026-12-02 Money inputs show thousands separators
+
+- **Change (owner request: every amount typed in sales and quotations uses "," separators to avoid confusion):** shared `frontend/src/utils/moneyInput.js` (`normalizeMoneyInput`, `formatMoneyInput`, `isCompleteMoneyInput`, taken from Sales Records' manual value) and `frontend/src/components/ui/MoneyInput.jsx` (text box with `inputMode="decimal"`: shows "150,000.50", hands back "150000.50"; anything that is not an amount with up to 2 decimals is ignored).
+- **Used in:** Quotation deposit amount (`QuotationDepositPanel`), payment-schedule payment (`BillingPlanPanel`), sales payment (`SalesPaymentsPanel`), Sales Records manual value (now the shared helpers), quotation pop-up total (`QuotationProposalForm`), Services estimated cost and fixed deposit amount (percentage stays a number box), Inventory unit price, Landing page regular/promo price.
+- **Documents (`AdminDocuments.jsx`):** the generated Word/PDF prints these fields as saved, so they are saved **with** separators: new `MoneyTextarea` for the quotation BOM unit price, price-table total price and the contract's total contract amount; BOM line amounts and the auto total are formatted ("2,400.00"; `calculateQuotationAmount` and inventory prices in `adminDocumentsBuilders.js`), and the auto total now sums with `parseQuotationNumber` (comma-safe). Contract upfront/completion/final payment stay free text ("30%" or an amount). The server's quotation total check accepts correctly grouped commas.
+- **Removed browser checks:** the old number boxes had `min`/`max`/`step`; the server already refuses zero, overpayment and more than the remaining deposit/balance, and those errors are shown.
+- **Tests:** `npm run build:frontend` passes; `e2e/03-admin-workspace.spec.js` 3.9 now expects "1,500.00"-style unit price and amount. E2E 03 (3.9) 1, 10 2, 11 8, 22 2, 23 2, 25 2, 32 2, 52 1: all passed.
+- **Change ledger:** `frontend/src/utils/moneyInput.js` (new), `frontend/src/components/ui/MoneyInput.jsx` (new), `frontend/src/components/sales/QuotationDepositPanel.jsx`, `frontend/src/components/sales/BillingPlanPanel.jsx`, `frontend/src/components/sales/SalesPaymentsPanel.jsx`, `frontend/src/pages/shared/SalesRecords.jsx`, `frontend/src/components/documents/QuotationProposalForm.jsx`, `frontend/src/pages/admin/AdminServices.jsx`, `frontend/src/pages/admin/AdminInventory.jsx`, `frontend/src/pages/admin/AdminLandingPage.jsx`, `frontend/src/pages/admin/AdminDocuments.jsx`, `frontend/src/pages/admin/adminDocumentsBuilders.js`, `e2e/03-admin-workspace.spec.js`, this handoff.
+
+## 2026-12-02 Client quotation card: unit prices and total
+
+- **Problem (owner):** the client could not see item prices on the quotation. The card showed only Item / Qty / Amount, and quotations whose bill of materials was left blank (both local quotations: only the total was entered) showed no item list at all.
+- **Change (`frontend/src/components/client/ClientJobDecisions.jsx`):** the item table has a **Unit price** column (`unitPrice`/`unit_price`), works the amount out from unit price × quantity when a row has no amount, and ends with a **Total** row (the quotation total). When no items were listed it says "Only the total was quoted; the office did not list the items. Ask the office through Support if you want the item breakdown." The Documents editor already saves each BOM row's unit price and amount (`documents/quotationSchema.js` `buildQuotationRecord`), so prices show once the office fills the item rows.
+- **Tests:** `npm run build:frontend` passes; E2E 53: 1 passed, 59: 1 passed.
+- **Change ledger:** `frontend/src/components/client/ClientJobDecisions.jsx`, this handoff.
+
+## 2026-12-02 Quotation items start from the services' standard equipment
+
+- **Problem (owner):** each service has standard equipment (Services → equipment, `ServiceTypeInventoryRequirement`; the Dispatch Board already uses it), but a new quotation's bill of materials started as one empty row, so the office typed every item and price by hand (both local quotations were sent with no items).
+- **Change:**
+  - `frontend/src/pages/admin/adminDocumentsBuilders.js`: `getTicketServiceIds(ticket)` (every service on the request, else the main one) and `buildServiceEquipmentBomRows(requirements, serviceIds, inventoryItems)` (one row per item, quantities added across services, unit, Inventory unit price and amount via `applyInventoryToQuotationRow`). `buildQuotationFormFromTicket(..., serviceRequirements)` uses them when the quotation has no item with content and is not a Sent/Accepted/Rejected snapshot; if no total was typed, the total starts as the sum of the items. A sent quotation keeps exactly what the client saw.
+  - `frontend/src/pages/admin/AdminDocuments.jsx`: loads the requirements (`fetchServiceInventoryRequirements`) with the inventory and again on ticket load if not loaded yet (deep links from the "Send a quotation" notice); passes them to the three quotation form builds. BOM column widths: Description 47→40%, Qty 5→8%, Total Amount 10→14% (no wrapping of "30" or "102,800.00").
+- **Checked locally:** TKT-0003 (Solar Panel Installation, no quotation) opened from `/admin/documents?template=quotation_proposal&ticket=3` fills 7 rows (rail ×4 1,650.00 → 6,600.00 … panel ×8 12,850.00 → 102,800.00) and the total 164,540.00. `npm run build:frontend` passes. E2E 03 (3.9) 1, 12 22, 11 8, 10 2: all passed.
+- **Change ledger:** `frontend/src/pages/admin/adminDocumentsBuilders.js`, `frontend/src/pages/admin/AdminDocuments.jsx`, this handoff.
+
+## 2026-12-02 Client New Request: equipment list removed (owner decision)
+
+- **Decision:** clients no longer see the services' equipment when choosing a service (it is office stock information, can differ after the site inspection, and the quotation now lists the real equipment with prices). Replaces the "Equipment for this job" list added earlier today.
+- **Change (`frontend/src/pages/client/ClientServiceRequests.jsx`):** under "Selected services" one line: with an inspection service, "A technician will inspect your site first. You will get a quotation with the exact equipment and prices to review before any work starts."; otherwise "Our office prepares the equipment for this service. You will see the details and price in your quotation or purchase record." The `selectedServiceMaterials` list is removed. The API still returns `inventory_requirements` (names and quantities, no stock) to clients; unused by the client UI now.
+- **Tests:** `npm run build:frontend` passes; no E2E referenced the list; E2E 48: 3 passed, 13: 29 passed (run alone; an earlier run during a build had one page-load timeout in each).
+- **Change ledger:** `frontend/src/pages/client/ClientServiceRequests.jsx`, this handoff.
+
+## 2026-12-02 Checked: inspection TDS and Documents TDS are one record
+
+- **Question (owner):** does the TDS the technician fills on the inspection reach the TDS in Documents?
+- **Answer: yes, both ways.** The technician's "TDS / Assessment" tab (`components/documents/TechnicalDataSheetForm.jsx`) saves `TechnicalDataSheet` via `/api/services/technical-data-sheets/`; `document-prefill` returns it as `technical_data_sheet`; `buildTicketContextFromPrefill` puts it on the ticket and `buildTdsFormFromTicket` fills the Documents form from it; saving in Documents (`buildTechnicalDataSheetRecord` → `saveTechnicalDataSheet(payload, id)`) PATCHes the same record. Every field the Documents form reads exists on the model.
+- **Gap:** the technician's "Private / Government" field (`private_or_government_type`) is not shown or saved by the Documents TDS (kept unchanged by a Documents save, but missing from that form and its printout). `prepared_by` is not used by either form.
+- **New test:** `backend/services/tests/test_tds_inspection_to_documents.py` (technician saves → prefill shows it with the same id → office PATCH → technician sees the change, one record, "Private" kept): 1 OK.
+- **Gap closed (owner: "add it"):** the Documents TDS now shows "Private / Government" under Ownership and saves it to the same record (`privateOrGovernmentType` ↔ `private_or_government_type`: `documents/technicalDataSheetSchema.js` field, default and `buildTechnicalDataSheetRecord`; `adminDocumentsBuilders.js` `buildTdsFormFromTicket`; `AdminDocuments.jsx` form row). The Word/PDF already printed `{{ private_or_government_type }}` from the draft key `privateOrGovernmentType` (`backend/services/document_generation.py`), so the printout now carries the office's value. The test also checks an office change ("Government") reaches the technician. `npm run build:frontend` passes; E2E 12: 22 passed.
+
+## 2026-12-02 Realistic operations history (2020 to now) for analytics and demos
+
+- **Request (owner):** fill the system with about 300 records that look like real day-to-day work (no visible "seed" tags), from 2020 to 2026, so Analytics and the other pages are useful.
+- **New command:** `backend/services/management/commands/populate_operations_history.py` (`python manage.py populate_operations_history`). Fixed random seed, one transaction, refuses to run twice (technician `rdelacruz` exists) and refuses non-SQLite databases unless `--i-understand-this-writes-to <db name>` is given.
+  - **People:** 6 technicians (skills, levels, CALABARZON work areas, hire dates 2019-2024) and 74 clients (Filipino names, ~18% businesses, repeat customers weighted). Emails use the reserved `mail.test` domain so nothing can ever reach a real inbox. All generated accounts share one password (printed by the command).
+  - **Jobs:** ~225 requests Jan 2020 → now with growth, a 2020 quarantine dip, AC peaks Mar-May, solar in the dry season, rainy-season inverter faults and FDAS permit season; ~9% two-service requests; ~5% cancelled before approval, ~3% cancelled at dispatch; full status history, arrival-check logs, checklists from the service procedures, ratings (mostly 4-5) and Taglish feedback; about 8% of service jobs are held over a day or two (On Hold: parts, rain, client not home). Solar/AC installations follow inspection → quotation (BOM from the service equipment, comma money format, 30% deposit for solar) → ~16% declined → deposit → installation with crew → purchase record (deposit counted) → final payment; installed equipment with serials and warranties; maintenance plans with booked maintenance visits (plans 60+ days overdue are closed as dismissed). Service jobs get itemised purchase records and payments (cash/GCash/bank/Maya/check with references); a few recent balances stay open. ~28 after-sales cases (complaints from low ratings, post-install follow-ups, inverter warranty).
+  - **Open work today:** pending requests, jobs scheduled in the next two weeks, inspections ahead and quotations waiting for the client.
+  - **Stock:** issues per job from `ServiceTypeInventoryRequirement` plus monthly restock purchases, bulk-inserted so current on-hand quantities are unchanged.
+  - **Quiet:** email backend forced to locmem; audit (ChangeLog/ActivityLog) and ticket availability signals paused during the run (availability synced once at the end); no notifications created. All `auto_now`/`auto_now_add` timestamps are backdated.
+- **Demand shape (revised so ~300 requests can feed the forecast):** requests are planned month by month per service (`_request_plan`): volume grows from ~0.6/month in 2020 to a steady ~5/month from mid-2025, times each service's season; fractions carry to the next month, so a service's monthly count moves smoothly instead of 0-3-0. Mix weighted to aircon and solar work.
+- **Local result (SQLite; backup before the run: session scratchpad `db.before-populate.sqlite3`):** 287 requests, 236 completed jobs, 31 maintenance visits; every month since Jan 2020 has requests. `generate_demand_forecasts` publishes 2 of 9: Air Conditioning Maintenance (holdout WAPE 32.3%) and Solar Panel Maintenance (57.8%). The other seven stay withheld by the system's own rules (fewer than 10 holdout requests, WAPE above 60%, or fewer than 24 requests): low-volume services genuinely cannot be forecast from this much history. Analytics allows at most 1,095 days per view, so 2020-2023 is seen through custom ranges.
+- **Incident during the work:** stopping a background `generate_technician_performance` mid-write left a hot SQLite journal; copying the backup over `db.sqlite3` then replayed it and corrupted the file (`database disk image is malformed`). Recovered by restoring the backup again (no journal present) and regenerating; `pragma integrity_check` = ok. Never copy over `db.sqlite3` while a `db.sqlite3-journal` exists or a process holds the file.
+- **Staging:** not run. Needs owner approval; check the Aiven DNS first, and note that the hourly scheduler's maintenance/after-sales alerts would target the generated clients (their `mail.test` addresses cannot deliver).
+- **Change ledger:** `backend/services/management/commands/populate_operations_history.py`, this handoff.
+
+## 2026-12-02 Analytics forecast tab: month-continuity chips no longer list every month
+
+- **Problem (owner screenshot):** with history since 2020, "Historical monthly demand" printed one chip per month (84 chips: "Jan 2021: 1 request" …), a wall of text under the chart.
+- **Change (`frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx`):** one summary line ("All 84 months have requests (Jan 2020 – Dec 2026)." or "N months of M have no requests (…)") and chips only for the missing months. With more than 24 months the line chart drops per-point dots and value labels (tooltip still shows each month).
+- **Tests:** `npm run build:frontend` passes; no E2E referenced the chips.
+- **Change ledger:** `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx`, this handoff.
+
+## 2026-12-02 Local database now holds the forecast-ready history
+
+- The forecast-ready run (287 generated requests + the 3 existing) was built and analysed on a scratch copy, then copied into `backend/db.sqlite3` with SQLite's backup API (safe while the dev server runs); the previous local database was saved first as scratchpad `db.before-swap.sqlite3`. `pragma integrity_check` = ok on both.
+- Checked on the live local database: `/api/admin/analytics/?workspace=forecasting` returns forecasts available, 2 of 5 evaluated services published (Solar Panel Maintenance 30-day outlook 2.0, holdout WAPE 57.8%; Air Conditioning Maintenance WAPE 32.3%, 30-day 0.0 because December's predicted 2 requests have already arrived this month), next 7 days 0.5, next 30 days 2.0. Technician performance holds 2,264 daily rows (the 365-day backfill was stopped part-way, by design of this swap).
+- Forecast runs go stale after 7 days (`stale_after_days`); re-run `python manage.py generate_demand_forecasts` before a demo if it shows stale.
+
+## 2026-12-02 Analytics Assistant explains the data (follow-ups, projected item demand, Filipino)
+
+- **Problem (owner chat):** "explain the datas inside it" got the out-of-scope reply; "explain projected item demand" got only the one-line method, not the numbers.
+- **Causes:** the chat's keyword gate (`isAnalyticsForecastQuestion`) had no explain/data words and no notion of a follow-up, and the question was sent without the previous one; the Gemini prompt told it to "explain forecastMethod" for item-demand questions, so it never read `itemDemandReadiness.predictions` (which the backend already sends: item, expected/planning quantity, available, shortage, services).
+- **Change:**
+  - `frontend/src/components/shared/SystemAssistant.jsx`: `EXPLAIN_TERMS` (explain, data/datas, chart, item, projected, stock, translate, tagalog, ipaliwanag, ibig sabihin, isalin, …) count as in scope; a short follow-up with "it/that/this/those/iyan/yan/ito…" after a previous question goes to the AI; the previous user question is sent as `previous_question`. Unrelated requests ("write me a poem about cats") are still refused locally.
+  - `frontend/src/api/admin.js`: `fetchAdminAnalyticsAiSummary(period, question, previousQuestion)` adds `previous_question`.
+  - `backend/users/views/admin_services.py` `ai_summary`: reads `previous_question` (capped at 300) and puts it in the prompt to resolve "it/that"; new rules: when asked to explain data/a chart/card/section, explain the actual figures; for projected item demand list each item with planning quantity above 0 (expected, planning, available, shortage, services), group zero items in one line, say planning = expected rounded up, and say stock covers the outlook when nothing is short; answer in English unless the question is in Filipino/Taglish or asks for a translation.
+- **Checked live (Gemini, local data):** "explain projected item demand" → MC4 Connector Set 4.3 expected / 5 planning / 20 available, Panel Cleaning Solution 4.0 / 4 / 25, Cable Ties 2.0 / 2 / 40 (Solar Panel Maintenance), AC items 0, no shortage; the follow-up "explain the datas inside it" answers the same in English; "ipaliwanag mo sa tagalog" answers in Tagalog.
+- **Tests:** new `users.tests` `test_admin_analytics_ai_summary_follow_up_carries_the_previous_question`; `users.tests` + `services.tests.test_analytics_calculations`: 111 OK. `npm run build:frontend` passes. E2E 14: 4 passed (first full run had 2 failures from ECONNABORTED/timeouts in tests that then passed on rerun; 14.2 and 14.4 rerun alone: 2 passed).
+- **Change ledger:** `frontend/src/components/shared/SystemAssistant.jsx`, `frontend/src/api/admin.js`, `backend/users/views/admin_services.py`, `backend/users/tests.py`, this handoff.
+
+## 2026-12-02 Generated history: finished by default (clean presentation)
+
+- **Request (owner):** finish all pending and upcoming work but keep the data, so the system presents cleaner.
+- **Change (`populate_operations_history.py`):** new default "settled" mode; `--with-open-work` brings back the earlier open board. Settled: no `_make_open_work`; a service job whose day falls on or after today is done on the last working day before today (approval moved earlier if needed); installation requests from the last 45 days start 30 days earlier so inspection → quotation → deposit → installation finishes before today, with clamps for the client's answer and the install day; every balance is paid in full; follow-up cases that would still be open are resolved.
+- **Result on a scratch copy:** 276 generated requests (255 completed incl. the 3 existing, 23 cancelled), 253 purchase records all paid, 46 quotations all answered (40 accepted, 8 declined), nothing dated after now, every completed ticket's history ends at Completed; forecasts still publish 2 of 9 (Air Conditioning Maintenance WAPE 34.6%, Solar Panel Maintenance 57.1%). Left open: only the owner's original records (TKT-0003 In Progress, TKT-0001's purchase balance, the original after-sales case).
+- **Change ledger:** `backend/services/management/commands/populate_operations_history.py`, this handoff.
+
+## 2026-12-02 Analytics opens on 12 months; money values stay on one line
+
+- **Problem (owner):** the Analytics page did not invite exploring. Screenshots showed why: it opened on the last 30 days by day, which with the settled history holds ~7 tickets, so cards were small numbers and the charts were zero-filled spikes; long money values wrapped ("₱469,676.0 / 0").
+- **Change:**
+  - `frontend/src/pages/admin/AdminAnalytics.jsx`: opens on the last 12 months grouped by month (`presetRange(365)`, `groupBy: 'month'`); new "12 months" preset next to 30/90 days (`activePreset` recognises 365); `groupForDays()` shared by presets and "Reset filters" (reset no longer forces daily grouping on a long range).
+  - `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx` `Metric`: value never wraps; values longer than 11 characters use one size smaller.
+  - `e2e/03-admin-workspace.spec.js` 3.10: the live-Gemini forecast-accuracy check also accepts "No validated forecast, … or forecast accuracy is available" (correct answer, different wording).
+- **Result (local data):** Overview shows 82 tickets, 92.7% completion, 4.4/5 from 64 ratings and a 12-month requests-vs-completions curve; Sales shows ₱2,464,210.00 over 77 sales with a monthly sales curve. Panels were not removed or renamed.
+- **Tests:** `npm run build:frontend` passes; E2E 03 3.10: 1 passed (after the wording fix); 14: 4 passed.
+- **Change ledger:** `frontend/src/pages/admin/AdminAnalytics.jsx`, `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx`, `e2e/03-admin-workspace.spec.js`, this handoff.
+
+## 2026-12-02 Sales "Financial data quality" panel: plain checks and real quotation value
+
+- **Problem (owner screenshot):** the panel read as jargon ("Unavailable values remain unavailable rather than being inferred from text fields"), showed bare amber zeros, and "Quotation money: Unavailable" was out of date: quotation totals are now validated money text (`QuotationRecordSerializer.MONEY_TEXT`, this release).
+- **Change:**
+  - `backend/users/analytics_workspaces.py`: `_quotation_amount(text)` reads "PHP 164,540.00", "₱1,500", "1500.50" (anything else → None, never guessed); `_quotation_money(quotations)` returns `quotation_accepted_amount`, `quotation_accepted_count`, `quotation_open_amount` (Sent) and `quotation_unreadable_total` for quotations created in the period; the sales workspace `data_quality` now has `quotation_money_supported: True` plus these fields and a new reason text.
+  - `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx` (Sales): same panel title; note "Checks that the money behind these figures is complete. Problems are counted here, never guessed."; "Sales missing a total" / "Sales missing a date" green with "Every confirmed sale has an amount/a date." when 0, amber with what to do otherwise; "Accepted quotation value" (₱, count, and how many quotations were left out for an invalid total). Falls back to the old "Unavailable" card if the backend says unsupported.
+- **Result (local, 12 months):** ₱2,007,780.00 from 12 accepted quotations; 1 left out: the owner's QUO-0002 saved as "1,500,00" before the validation existed.
+- **Tests:** new `users/test_quotation_money_quality.py` (2); with `services.tests.test_analytics_calculations` and `users.tests`: 114 OK. `npm run build:frontend` passes. E2E 3.10 only asserts the panel heading (unchanged).
+- **Change ledger:** `backend/users/analytics_workspaces.py`, `backend/users/test_quotation_money_quality.py`, `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx`, this handoff.
+
+## 2026-12-02 Forecasting tab rewritten for plain reading
+
+- **Problem (owner):** forecasting was hard to understand. The top chart drew all-service history next to a 2-service forecast (looked like demand collapsing), "Holdout WAPE", "Published services 2 / 5" and fractional counts were jargon, the backtest chart joined two services' test months into one line, and services without a forecast were not explained.
+- **Change:**
+  - New `frontend/src/pages/admin/analytics/ForecastStory.jsx`: "What to expect" header ("About N requests in <month>", the services covered, next 6 months, services forecast X of all, accuracy grade from average holdout WAPE: Strong ≤25%, Good ≤40%, Fair otherwise, with "off by about N%"); a 3-step "how it is made" strip (learn, test on 6 hidden months, publish only with ≥10 test requests and a miss under 60%); one card per published service with a chart of what happened vs the forecast (test months then the next 6 months, "Forecast starts" marker), month chips and a plain test sentence ("guessed 11.6; 12 actually came in"); "Not forecast yet" list translating each stored reason (too few test requests, miss above 60%, a same-month-last-year guess did better, fewer than 24 requests). No forecast → "No forecast yet" with the stored reason.
+  - `AnalyticsWorkspacePanels.jsx` `ForecastingWorkspace`: uses `ForecastStory`; removed the four jargon metric tiles, "Historical demand and six-month outlook", "Holdout backtest" and "Forecast by service"; "Service-location demand allocation" retitled "Where the forecast requests may come from" with a plain note; "Forecast readiness" and "Evidence and model status" kept under "Behind the forecast"; history, item and density panels unchanged. No backend change; numbers are the same stored model output.
+- **Tests:** `npm run build:frontend` passes; E2E 03 3.10: 1 passed; 14: 4 passed. Checked by screenshot on desktop and phone width.
+- **Change ledger:** `frontend/src/pages/admin/analytics/ForecastStory.jsx`, `frontend/src/pages/admin/analytics/AnalyticsWorkspacePanels.jsx`, this handoff.
+
+## 2026-12-02 Analytics: fewer words on every tab; numbers and charts carry the meaning
+
+- **Request (owner):** lessen the wording on Overview, Technicians, Demand, Sales, Inventory, After-Sales and Forecasting; let graphs and numbers speak, "mostly number".
+- **Change:**
+  - New `frontend/src/pages/admin/analytics/InfoTip.jsx`: a small ⓘ button (aria-label "About <title>", `aria-expanded`, closes on outside click or Escape) that shows a chart's or number's explanation on demand; `hasNumber(text)`; `prettyLabel(value)` ("follow_up" → "Follow-up", "closed" → "Closed").
+  - Panel/chart descriptions moved behind ⓘ: `ChartCard` (Overview; eyebrows removed), `Panel` (all workspaces), `VisualPanel` (Demand), "Needs attention today" (description and "Action queue" eyebrow).
+  - Number tiles: `KpiCard` and `Metric` keep a note only if it contains a number (e.g. "64 ratings", "84 payments"); prose notes ("Live snapshot", "Created in selected range") move behind ⓘ. "Time to assign"/"On-schedule rate" notes are just the counts.
+  - Overview heading "Performance pulse / The numbers that matter now" → "Key numbers" ("Compared with …" kept).
+  - Demand: tile notes removed; scatter caption "Below the line: fewer completed than received."; "Measurement limits" body behind ⓘ (heading kept).
+  - Technicians: scatter caption shortened; leaderboard "Unavailable" → "—"; capacity key "Amber = scheduled hours".
+  - After-Sales: raw values shown as words in bars and donuts (Complaint, Follow-up, Closed, High, Completion flow …); "Maintenance technician: Not applicable" card removed from Data coverage.
+  - Forecasting (`ForecastStory.jsx`): one-line service list under the headline; steps "Learn · Test · Publish" with numbers; each service card shows Test guess / Actual / Miss as numbers; "Not forecast yet" reasons as numbers ("3 / 10 test requests · Miss 101% (max 60%)", "20 / 24 requests").
+  - No panel titles or chart aria-labels changed. Pre-change copies of the analytics files are in the session scratchpad `analytics-rollback/`.
+- **Tests:** `npm run build:frontend` passes; E2E 03 3.10: 1 passed (first run: screenshot timeout; second: the card-gap check walked 3 parents up from each heading, fixed by keeping `ChartCard`'s header depth); 14: 4 passed; 09 analytics: 2 passed.
+- **Change ledger:** `frontend/src/pages/admin/analytics/InfoTip.jsx`, `AnalyticsWorkspacePanels.jsx`, `AnalyticsDecisionLayer.jsx`, `AnalyticsVisuals.jsx`, `OverviewVisuals.jsx`, `ForecastStory.jsx`, `frontend/src/pages/admin/AdminAnalytics.jsx`, this handoff.
+
+## Deployment record 2026-12-02 (evening)
+
+- **Owner request:** "migrate push and deploy" (the defense demo itself runs on the local system).
+- **Pre-checks:** `makemigrations --check`: no changes (no schema change today, so the staging `migrate` step is a no-op). Full backend suite: 1,090 tests, 1 failure: `services.tests.test_analytics_workspace.test_workspace_query_counts_are_bounded` (sales 27 > 26) from the new accepted-quotation-value query; ceiling raised to 27 with a dated comment, `test_analytics_workspace` 17 OK. `npm run build:frontend` passes. Aiven host `pg-30d80784-afn-solar.h.aivencloud.com` resolves.
+- **Shipped:** money inputs with separators; quotation card unit prices/total; quotation BOM from service equipment; New Request equipment list removed; TDS Private/Government; analytics assistant follow-ups and item-demand explanations; Analytics 12-month default, one-line money, Financial data quality quotation value, Forecasting rewrite (`ForecastStory`), word reduction (`InfoTip`); `populate_operations_history` command (not run on staging; staging data unchanged).
