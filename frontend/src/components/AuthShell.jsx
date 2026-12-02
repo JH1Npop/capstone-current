@@ -9,6 +9,7 @@ const AuthShell = ({
   maxWidth = 'max-w-[430px]',
   variant = 'simple',
   topAligned = false,
+  topRight = null,
 }) => {
   if (variant === 'solar') {
     return (
@@ -43,7 +44,8 @@ const AuthShell = ({
             </div>
           </div>
 
-          <div className="relative flex min-h-screen flex-1 items-center justify-center bg-gradient-to-br from-white via-slate-50 to-sky-100 px-4 py-8 sm:px-6 lg:w-[30%] lg:flex-none lg:px-6 xl:px-8">
+          <div className={`relative flex min-h-screen flex-1 items-center justify-center bg-gradient-to-br from-white via-slate-50 to-sky-100 px-4 pb-8 sm:px-6 lg:w-[30%] lg:flex-none lg:px-6 xl:px-8 ${topRight ? 'pt-16' : 'pt-8'}`}>
+            {topRight ? <div className="absolute right-4 top-4 z-20 sm:right-6">{topRight}</div> : null}
             <div className={`relative z-10 w-full ${maxWidth}`}>
               <div className="mb-5 flex justify-center">
                 <Link to="/" className="inline-flex items-center gap-3">

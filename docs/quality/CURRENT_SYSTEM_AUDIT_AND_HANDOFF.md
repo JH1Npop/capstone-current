@@ -7790,3 +7790,164 @@ Change ledger:
 - **Docs:** `docs/security/ROUTE_API_CAPABILITY_MATRIX.md` Analytics row notes assistant gating and the Job Helper data source.
 - **Not done:** not committed or deployed; phone hand check of the Job Helper; capstone paper still describes the assistant for admins only (objective 6d, Scope).
 - **Change ledger:** `frontend/src/components/layout/Layout.jsx`, `frontend/src/components/shared/SystemAssistant.jsx`, `frontend/src/components/shared/TechnicianJobAssistant.jsx` (new), `backend/users/views/admin_services.py`, `backend/users/tests.py`, `e2e/75-assistants-by-role.spec.js` (new), `e2e/76-assistant-role-boundaries.spec.js` (new), `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+
+## 2026-12-02 Proof photos showed "Image failed to load"
+
+- **Symptom:** on Client Request Detail, the completed job's proof photo was blank ("Image failed to load"). The same URL is used by the admin and technician views.
+- **Cause:** with Cloudinary media, `save_uploaded_proof_media` saves `checklists/ticket-N/<uuid>-<stem>.jpg` as a Cloudinary **image**, but Cloudinary returns the public ID **without** the extension. `default_storage.url()` then picks the resource type from the missing extension (`raw`), so the saved URL was `.../raw/upload/media/checklists/...`, which returns 404. The same file at `.../image/upload/...` returns 200.
+- **Fix:** `backend/services/views/helpers.py` `save_uploaded_proof_media` builds the URL from the stored name plus the validated extension when the stored name has none. Local file storage is unchanged (it keeps the extension). Video URLs now also end in `.mp4/.webm/.mov`, so the client page detects them as videos.
+- **Existing records:** new command `manage.py repair_proof_media_urls` (dry run by default; `--apply` saves). It rewrites Cloudinary `raw/upload/media/checklists/...` URLs with no extension in `ServiceTicket.completion_proof_images`, `InspectionChecklist.proof_media` and `TicketProgress.photo_urls` to the image (or `video/... .mp4`) URL, checking with a HEAD request that the new URL serves the file. Local SQLite: 5 URLs in 2 records repaired, repaired URL returns 200 image/png. **Staging still needs** the fix deployed and the command run with `--apply` (Render shell).
+- **Known, not changed:** failed-upload cleanup deletes by the extensionless stored name, which the storage routes to `raw`, so an image orphan may stay on Cloudinary after a failed request (pre-existing).
+- **Tests:** new `services.tests.test_proof_media_urls` (2); related suites `api.tests inventory.tests progress.tests` and the services proof/lifecycle/journey/flow-explorer suites: 204 tests OK.
+- **Not done:** not committed or deployed.
+- **Change ledger:** `backend/services/views/helpers.py`, `backend/services/management/commands/repair_proof_media_urls.py` (new), `backend/services/tests/test_proof_media_urls.py` (new), this handoff.
+
+## 2026-12-02 Client New Request: clearer equipment list
+
+- **Problem (owner feedback):** after choosing a service, the summary read "Materials reserved after technician assignment" followed by one comma-separated line that repeated the service name before every item ("Air Conditioning Installation: AC Wall Bracket x1, Air Conditioning Installation: ...").
+- **Change (`frontend/src/pages/client/ClientServiceRequests.jsx`):** the block is now "Equipment for this job" with the note "We set these aside from our stock once a technician is assigned.", and one row per item with its quantity on the right (`× 10`). Items are grouped by service, and the service name appears as a group heading only when more than one service is selected. Same data (`inventory_requirements` with `auto_reserve`); no backend change.
+- **Tests:** `npm run build:frontend` passes; E2E 48 and 13: 32 passed.
+- **Change ledger:** `frontend/src/pages/client/ClientServiceRequests.jsx`, this handoff.
+
+## 2026-12-02 Admin Dashboard: Service Request Details footer layout
+
+- **Problem (owner feedback):** in the Service Request Details dialog the footer wrapped onto two rows: "More actions" alone on the first, then a small grey note and "Approve for Inspection" on the second, both left-aligned.
+- **Change (`frontend/src/pages/admin/AdminDashboard.jsx`):** when the service needs an inspection, the note ("This service needs a site inspection before any work starts.", with an info icon) sits on its own line at the top of the footer; below it one row holds "More actions" on the left and the approve button(s) on the right. The "More actions" → "Reject request" menu is unchanged (E2E 03, 11 and 15 use it). No backend change.
+- **Tests:** `npm run build:frontend` passes; E2E 15: 2 passed (an earlier run overlapped spec 18, whose setup reseeds the shared E2E database, and was sent to login mid-test; alone it passed).
+- **Change ledger:** `frontend/src/pages/admin/AdminDashboard.jsx`, this handoff.
+
+## 2026-12-02 Dispatch Board: Current Assignments table polish
+
+- **Problem (owner feedback):** the service name was clipped ("Air Conditioning Insta"), the client showed as "Client CL-0031" above the name, "Assigned by" read "admin ADM-0028" in lower case, and the footer read "Showing 1-1of 1" (missing space).
+- **Change (`frontend/src/pages/admin/AdminDispatchBoard.jsx`, desktop table only):** Service/Client column has a minimum width and wraps long names; the client line is "Name · CL-0031"; "Assigned by" subtitle is "Admin · ADM-0028" (or "Superadmin · ..."); footer reads "Showing 1-1 of 1 assignment(s)" or "No assignments yet". No backend change.
+- **Follow-up (text and status badge still clipped):** the cause was the global `.admin-workspace-density table` rule (fixed layout, equal columns, `nowrap` + ellipsis). New opt-in class `wrap-cells` in `frontend/src/index.css` lets cells wrap; the assignments table uses it with set column widths (Status `w-40`; Service/Client takes the rest). Other admin tables are unchanged.
+- **Not changed:** the floating chat button can sit over the pagination "Next" button at the bottom right (global button, all pages).
+- **Tests:** `npm run build:frontend` passes; E2E 18: 2 passed (and 2/2 again after the `wrap-cells` follow-up; two in-between runs had one failure each from a dropped dev-server connection, `ECONNRESET`).
+- **Change ledger:** `frontend/src/pages/admin/AdminDispatchBoard.jsx`, `frontend/src/index.css`, this handoff.
+
+## 2026-12-02 Technician Navigation: clear "too far to mark arrival" warning
+
+- **Problem (owner feedback):** when arrival was refused for distance, the page showed a thin red line at the top: "You are outside the allowed arrival range. Distance meters: 42003.9 Radius meters: 30 Status: Navigating" (raw field names, away from the button the technician just tapped).
+- **Change:**
+  - `frontend/src/api/technician.js` `markTechnicianArrival` keeps the server reply on the thrown error (`error.data`), so the page can read `distance_meters` and `radius_meters`.
+  - `frontend/src/pages/technician/TechnicianMapNavigation.jsx`: a refused arrival now shows a red card (`role="alert"`, warning icon) right above "Mark Arrived": "Too far to mark arrival / You are 42.0 km from the job site. You need to be within 30 m. / Go to the client's location, then tap Mark Arrived again. The office was told about this attempt." (the backend already notifies admins). Distances under 1 km show in m. The card clears on the next tap. Other arrival errors still use the top message.
+- **Tests:** `npm run build:frontend` passes; E2E 40 gained a step (phone moved ~5.5 km away, Mark Arrived shows the card, job stays Navigating, no "Distance meters" text; back at the site, arrival works): 1 passed.
+- **Change ledger:** `frontend/src/api/technician.js`, `frontend/src/pages/technician/TechnicianMapNavigation.jsx`, `e2e/40-technician-navigation-controls.spec.js`, this handoff.
+
+## 2026-12-02 Technician Site Inspection: header in a card
+
+- **Problem (owner feedback):** the page header (title, ticket line, "Answers save on this device", draft reminder, tabs) sat directly on the page background while everything below was in white cards.
+- **Change (`frontend/src/pages/technician/TechnicianInspectionChecklist.jsx`):** the header is one white card: icon tile + "Site Inspection" + ticket line, the save chip, the amber draft reminder inside, and the "Site Inspection / TDS / Assessment" tabs along the card's bottom edge (44 px tall, same labels and `aria-pressed`). No logic change.
+- **Tests:** `npm run build:frontend` passes; E2E 42: 1 passed.
+- **Change ledger:** `frontend/src/pages/technician/TechnicianInspectionChecklist.jsx`, this handoff.
+
+## 2026-12-02 Client quotation card: consistent amounts, no blank item, no doubled label
+
+- **Problem (owner feedback, QUO-0002 locally):** Total showed "1,500,00" (raw text as typed) while Balance showed "PHP 150,000.00"; the item table had one row reading only "Item"; payment terms read "Payment terms: Terms of Payment: ...".
+- **Causes:** the total was typed as `1,500,00`; `decimal_from_money` strips everything but digits and dots, so the server read it as 150,000 and computed the balance from that. The bill of materials still held the editor's blank starter row. The saved terms text starts with its own "Terms of Payment:" heading.
+- **Changes:**
+  - `backend/services/serializers/commercial_records.py` `QuotationRecordSerializer.validate_total_amount`: totals must look like `1500`, `1,500.00`, `PHP 1,500.00` or `₱1,500` (commas only in groups of three, at most two decimals); otherwise 400 "Enter the total as a number such as 1500, 1,500.00 or PHP 1,500.00." Blank is still allowed (send-time rule unchanged).
+  - `frontend/src/components/client/ClientJobDecisions.jsx`: Total and Balance both shown as `PHP 0,000.00`; blank bill-of-materials rows are hidden (table hidden when none); item amounts formatted; payment terms in a small grey box with a leading "Terms of Payment:"/"Payment terms:" removed and line breaks kept.
+- **Existing data:** QUO-0002 locally still stores `1,500,00` (now displayed as PHP 150,000.00, matching the balance). The office should correct the total; it was not changed by this work.
+- **Tests:** new `services.tests.test_quotation_total_format` (2); quotation/deposit/sales/document/journey suites 120 OK; `npm run build:frontend` passes; E2E 53: 1 passed, 59: 1 passed.
+- **Change ledger:** `backend/services/serializers/commercial_records.py`, `backend/services/tests/test_quotation_total_format.py` (new), `frontend/src/components/client/ClientJobDecisions.jsx`, this handoff.
+
+## 2026-12-02 Login: install button moved to the top right
+
+- **Change (owner request):** the "Install the app on this device" button moved from under "Create account" to the top-right corner of the sign-in column (phone and desktop). Visible text is now "Install app"; the accessible name stays "Install the app on this device" (E2E 65 unchanged).
+  - `frontend/src/components/AuthShell.jsx`: new optional `topRight` slot (solar variant only); the column gets `pt-16` when it is used so the logo never sits under the button.
+  - `frontend/src/components/shared/InstallAppButton.jsx`: optional `text` prop for a shorter visible label (defaults to `label`, so other uses are unchanged).
+  - `frontend/src/pages/Login.jsx`: passes the button through `topRight`.
+- **Checked:** screenshots at 390x844 and 1366x768 (button top right, no overlap with the logo); `npm run build:frontend` passes; E2E 65: 4 passed.
+- **Change ledger:** `frontend/src/components/AuthShell.jsx`, `frontend/src/components/shared/InstallAppButton.jsx`, `frontend/src/pages/Login.jsx`, this handoff.
+
+## 2026-12-02 Dispatch Board: compact Equipment Reservation Plan
+
+- **Problem (owner feedback):** each equipment row was a tall card (label, full-width select, quantity box, green stock box, about 150 px), so a 5-item plan made the right column very long while the other columns sat empty.
+- **Change (`frontend/src/pages/admin/AdminDispatchBoard.jsx`):** the plan is one bordered list with a small "Item / Qty" header; each item is one row (item select, quantity, an × remove button) with a one-line stock note under it ("15 available · stock is enough." / "N available · M already reserved for this ticket." / amber "N available. Short by X; only available stock will be reserved."). Rows short of stock get a light amber background. Accessible names kept for tests: labels "Inventory item" and "Quantity" (now `sr-only`), remove button `aria-label="Remove"`. No logic change.
+- **Tests:** `npm run build:frontend` passes; E2E 03 "3.4 - Dispatch Board renders": 1 passed; 18: 2 passed.
+- **Change ledger:** `frontend/src/pages/admin/AdminDispatchBoard.jsx`, this handoff.
+
+## 2026-12-02 Dispatch Board: equipment plan from every service on the request
+
+- **Problem (owner question):** a request can hold several services (`ServiceRequestService`), and the client's New Request page lists equipment for all of them, but the Dispatch Board filled the equipment plan only from the main service (`ticket.serviceTypeId`), with no sign of which service an item was for.
+- **Change (`frontend/src/pages/admin/AdminDispatchBoard.jsx`, owner chose items 1 and 2 only):**
+  1. The plan is filled from the standard equipment (`auto_reserve`) of every service in `ticket.serviceItems` (falls back to the main service). An item needed by two services becomes one row with the quantities added.
+  2. When the ticket has more than one service, each row shows a tag: "For Aircon Installation", "For Aircon Installation + Electrical Wiring" (shared item), or "Added by hand" (not standard for any of its services). The tag is computed from the row's current item, so it follows item changes. The prefill note names the services and says shared items are combined.
+  - The confirm request now sends only `{item, quantity}` per row (it used to spread the whole row object).
+- **Not changed (owner decision, after the defense):** the backend automatic reservation (`inventory/automation.py`, used by Find Best Match and auto-dispatch) still uses only `ticket.request.service_type`, so an automatic assignment reserves only the main service's equipment. The Find Best Match warning text still says "the service's standard equipment".
+- **Tests:** new `e2e/77-dispatch-multi-service-equipment.spec.js` (two services, three items, shared item quantity 2+3=5, row tags, "Added by hand"): 1 passed (twice); `npm run build:frontend` passes; 18 rerun: 2 passed.
+- **Change ledger:** `frontend/src/pages/admin/AdminDispatchBoard.jsx`, `e2e/77-dispatch-multi-service-equipment.spec.js` (new), this handoff.
+
+## 2026-12-02 Technician Checklist: Required Equipment grouped by service
+
+- **Problem (owner feedback):** every chip in "Required Equipment" repeated the service name ("Air Conditioning Installation: Vacuum pump", "Air Conditioning Installation: Manifold gauge set", ...).
+- **Change (`frontend/src/pages/technician/TechnicianChecklist.jsx`):** chips show only the item (and "× N" when more than one); items are grouped by `service_type_name`, and the service name appears once as a small heading only when the job has more than one service (plain-text items go under "Other equipment"). Added the line "Bring these to the site." Chips are now a `ul`/`li` list. The saved `required_equipment_snapshot` is unchanged.
+- **Tests:** `npm run build:frontend` passes; E2E 41: 1 passed.
+- **Change ledger:** `frontend/src/pages/technician/TechnicianChecklist.jsx`, this handoff.
+
+## 2026-12-02 Job timeline: every feature, filtered per viewer
+
+- **Problem (owner request):** the ticket timeline (one modal used by Admin Service Tickets, Client Request Detail, Client Service History, Technician Jobs and Technician Job History) showed only status changes and progress reports, and the status list was the first API page (10 rows), so long jobs lost their oldest steps. Quotations, payments, handover, equipment and the other newer features were missing.
+- **New endpoint:** `GET /api/services/service-tickets/{id}/timeline/` (`services/views/tickets.py` → `services/ticket_timeline.py`). Sources: request submitted, every status change, progress reports, quotations (drafted [office only], sent [time from the activity log, else `created_at`], accepted / declined with the client's note), deposit and schedule payments, purchase record confirmed / voided [office] / each sale payment [office] / fully paid, turnover finalized and client-confirmed handover, inspection report submitted, client reschedule request, equipment reserved / issued / returned / released and equipment return requests, refused arrival attempts, after-sales cases opened / resolved, maintenance plan started. Messages and notifications are left out (they repeat these events).
+- **Who sees what** (also in `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`): ticket access as before (404 for another client's job; inventory-only admin 403). Money only for the client and office roles with a documents capability, never technicians; clients get no drafts, no individual sale payments, no staff names/references/notes/void reasons, no voided entries, no arrival logs, no equipment. Equipment for technicians and office roles with an inventory capability. Refused arrivals for the office and the technician's own attempts. Each source runs in its own try block; a failure is logged and skipped.
+- **Frontend:** `fetchTicketTimeline` (`frontend/src/api/services.js`) calls the new endpoint and falls back to the old status-history + progress calls (now `page_size=200`) if it fails. `TicketTimelineModal.jsx` gives each kind its own icon, colour and label chip (Request, Quotation, Payment, Purchase record, Handover, Inspection, Reschedule, Equipment, Arrival check, After-sales, Maintenance); status changes and progress reports look as before; refused/declined/voided events have a red border and warning icon.
+- **Review fixes (same day):** actor names use `client_technician_label` like the old status serializer (neither old serializer hid names from clients, so visibility is unchanged); the quotation "sent" time is matched in Python because `ActivityLog.metadata` is a text-backed `StructuredTextField`, not a JSON column; clients see only confirmed purchase records (a confirmed-then-voided record is office-only).
+- **Known limits:** a quotation is one record per ticket and a revision reuses it, so after decline → revise the "declined" event is gone and "sent" shows the new number at the original send time. Technicians get 404 on cancelled jobs (existing rule), so the modal falls back to the basic status + progress timeline.
+- **Tests:** new `services.tests.test_ticket_timeline` (11, including a voided purchase record hidden from the client and the sent time read from the activity log; 9 original: office sees all sources and all 12 status rows in order with unique ids; client money without staff details or sale payments; draft quotation office-only; other client 404; technician no money; ticket-only admin no money or equipment; documents admin money but no equipment; inventory-only admin 403; a failing source is skipped and logged). `progress.tests` OK. `npm run build:frontend` passes. E2E 36, 39, 43, 51: 1 passed each; 17: 2 passed when run alone (an earlier run alongside a local screenshot script had an API timeout and a slow dialog close). Screenshot of the client timeline on local TKT-0002 shows the quotation sent and accepted events with their own icon and chip, and "Office" instead of the staff name.
+- **Change ledger:** `backend/services/ticket_timeline.py` (new), `backend/services/views/tickets.py`, `backend/services/tests/test_ticket_timeline.py` (new), `frontend/src/api/services.js`, `frontend/src/components/shared/TicketTimelineModal.jsx`, `docs/security/ROUTE_API_CAPABILITY_MATRIX.md`, this handoff.
+
+## 2026-12-02 Validation: full backend suite after all of today's changes
+
+- `npm run test:backend`: Ran 1082 tests, OK (7 skipped), 422 s, with every 2026-12-02 change in the worktree (proof media URLs, quotation total format, ticket timeline, and the frontend-only UI changes).
+
+## 2026-12-02 Admin Dashboard: Technician Job Progress as a step tracker
+
+- **Change (owner request, with a reference image):** each active job on "Technician Job Progress" shows a step tracker instead of a percent bar. Service job: Scheduled → On the way → On site → Working → Done. Inspection visit: Scheduled → On the way → On site → Inspecting → Report sent. Steps up to the current one get a filled check; the current label is bold (`aria-current="step"`); the line after the current step is partly filled, by the technician's reported percent while work is under way (`progress_basis === 'technician_report'`, server maps 0–100 reported to 70–99) or a short start otherwise. A paused job shows the step it was on in amber with a pause icon and "Paused". The "Service job / Inspection visit" chip and the stage label ("Work underway — 40% done") stay; the % figure and "Status checkpoint · 100% only after completion" are gone; header note now "· steps follow what the technician has recorded".
+  - `backend/services/job_progress.py`: `get_ticket_workflow_progress` also returns `stage_status` (the status, or for a paused job the last stage before the hold); `backend/services/views_dashboard.py` passes it as `progress_stage_status`. Existing fields unchanged.
+  - `frontend/src/components/shared/ActiveTechnicianJobs.jsx`: new `JobStepTracker`.
+  - `e2e/03-admin-workspace.spec.js` 3.1: checks the step list ("Job steps: On the way", current step "On the way", "Report sent" shown) instead of the old progressbar and note.
+- **Checked:** local screenshots at 1366 and 390 px (fits on a phone); `progress.tests` + `services.tests.test_dashboard_role` 32 OK; `npm run build:frontend` passes; E2E 15: 2 passed, 39: 1 passed, 03 (3.1): 1 passed after a fix (the tracker now uses `progress_stage_status` only for a paused job and the live status otherwise; 3.1 mocks a job as Navigating and now also mocks the new fields and checks the "Travelling to the site since" line). Earlier 3.1/15 failures were server timeouts while builds and screenshots ran at the same time.
+- **Change ledger:** `backend/services/job_progress.py`, `backend/services/views_dashboard.py`, `frontend/src/components/shared/ActiveTechnicianJobs.jsx`, `e2e/03-admin-workspace.spec.js`, this handoff.
+- **Follow-up (owner: "more detailed"):** each reached step shows when it happened (time today, else the date; "Scheduled" shows the visit date), a detail line under the steps says where the job is in plain words ("Travelling to the site since 9:40 AM (25 min).", "On site since … ; work not started yet.", "Working since 10:05 AM (2 h 3 min). Last report 11:30 AM: "Rails mounted" · 40% done", "Paused at "Working" since …", "Visit on Dec 18 (AM); the technician has not left yet."), and the ticket code (TKT-0002) leads the service line. `views_dashboard.py` adds `status_times` (latest time per status, from the prefetched status history), `latest_report` (note, percent, time, from the prefetched progress reports), `scheduled_date` and `scheduled_time_slot` to each active job; no extra queries. New test `test_admin_dashboard_job_carries_the_latest_progress_report`; the hold test also checks `progress_stage_status` and `status_times`. `services.tests.test_dashboard_role` + `progress.tests` 33 OK.
+
+## 2026-12-02 Technician Checklist: simple stage tracker
+
+- **Change (owner: same look as the dashboard tracker, but the simple one):** on the job checklist page the two bars ("Completion progress" with a percent, and the "Step X of 6" bar) are now one card: "Step X of 6", the stage name, "N of M work steps done", and a plain step tracker of the six stages (Work Steps → Maintenance → Warranty → After-Sales → Proof & Notes → Review). Done stages get a green check, the current stage a numbered ring and a bold label (`aria-current="step"`, list name "Checklist stages: <stage>"); on Work Steps the line after it fills with the share of work steps done. No times or detail line. No logic change (`frontend/src/pages/technician/TechnicianChecklist.jsx`).
+- **Tests:** `npm run build:frontend` passes; E2E 41: 1 passed.
+- **Change ledger:** `frontend/src/pages/technician/TechnicianChecklist.jsx`, this handoff.
+
+## 2026-12-02 Client Request Detail: simple step tracker
+
+- **Change (owner request):** the client's Request Detail "Progress" box shows the same step tracker as the dashboard, the simple form (no times, no detail line): Service job Scheduled → On the way → On site → Working → Done, inspection visit Scheduled → On the way → On site → Inspecting → Report sent. The stage line stays without the percent ("Inspection visit · Inspection underway"); the bar, the "· 75%" and "This marker follows the recorded job status…" are gone. A cancelled ticket shows only the stage line.
+  - The tracker moved to `frontend/src/components/shared/JobStepTracker.jsx` (`showDetail` prop: dashboard `true`, client `false`); `ActiveTechnicianJobs.jsx` imports it.
+  - `backend/services/serializers/tickets.py`: new read-only `workflow_progress_stage_status` on tickets (from `get_ticket_workflow_progress`); `frontend/src/api/client.js` passes `ticket_status_label` (stored status) and `progress_stage_status` to the page.
+  - `frontend/src/pages/client/ClientRequestDetail.jsx` renders `<JobStepTracker showDetail={false} …/>`.
+- **Checked:** screenshots of local REQ-0003 (inspection, In Progress) at 1280 and 390 px; `services.tests.test_dashboard_role` + `progress.tests` OK; `npm run build:frontend` passes; E2E 03 (3.1), 53, 39: 1 passed each.
+- **Change ledger:** `frontend/src/components/shared/JobStepTracker.jsx` (new), `frontend/src/components/shared/ActiveTechnicianJobs.jsx`, `frontend/src/pages/client/ClientRequestDetail.jsx`, `frontend/src/api/client.js`, `backend/services/serializers/tickets.py`, this handoff.
+
+## 2026-12-02 Checked: request to final payment with a deposit (owner request)
+
+- **New test:** `backend/services/tests/test_deposit_to_final_payment_journey.py`, one job through the real API as each real role, for a service that needs an inspection and a 30% deposit:
+  1. client requests → Pending; 2. office approves, assigns the inspection → For Inspection; 3. technician travels, arrives, submits and completes the inspection → Inspection Completed;
+  4. office sends quotation PHP 100,000.00 → required deposit PHP 30,000.00, balance PHP 70,000.00; 5. client sees it (deposit shown) and accepts;
+  6. approving service is refused with "Record the remaining PHP 30,000.00 deposit…", still refused after PHP 10,000 ("…remaining PHP 20,000.00…"), a deposit above what remains is refused, and after PHP 20,000 more it is approved → Ready for Service → dispatched (next day; a same-day service needs a time slot, `same_day_time_required`);
+  7. trip, arrival, In Progress, checklist, completion with photo → Completed;
+  8. purchase record prepared and confirmed: agreed total PHP 100,000, the deposit already counted (paid 30,000, balance 70,000, partial); PHP 70,000.01 refused; PHP 70,000 → paid, balance 0;
+  9. client: purchase record shows paid without the office's payment reference; client timeline shows quotation sent/accepted, both deposits, purchase record confirmed, fully paid, Completed, inspection submitted, and not the individual sale payment (office timeline does).
+- **Result:** 1 test OK. No app code changed; no problems found in the flow.
+
+## 2026-12-02 Office "next step" notifications for quotations and deposits
+
+- **Problem (owner):** after a site inspection the office was not told that a quotation was needed (Documents had no notification), and the client's answer and a fully paid deposit did not say what to do next. The old acceptance notice had no title or ticket link.
+- **New module `backend/services/office_next_steps.py`** (all to admins/superadmins plus the ticket's assigned admin, linked to the ticket):
+  - inspection completed on an inspection visit, with no Sent/Accepted quotation yet → **"Send a quotation for TKT-0003"** ("…prepare (or send the drafted) quotation in Documents. Service can be approved only after the client accepts it."), from `services/views/inspection.py` `complete`;
+  - client accepts → **"Quotation accepted for TKT-0003"** ("Record the PHP 30,000.00 deposit in Documents before approving the service." or "No deposit is needed: you can approve the service and dispatch it."); client declines → **"Quotation declined for TKT-0003"** with the reason and "Revise it and send it again, or close the request." (replaces the old title-less message in `QuotationRecordViewSet.respond`);
+  - the deposit payment that completes the required deposit → **"Deposit paid for TKT-0003"** ("Approve the service and dispatch the job."), once (`deposit-payments`).
+- **Frontend `frontend/src/utils/notificationNavigation.js`:** "Send a quotation", "Quotation declined" and "Quotation accepted" (when a deposit is to be recorded) open `/admin/documents?template=quotation_proposal&ticket=<id>` (button "Open quotation" / "Record deposit") and count on the Documents sidebar badge; "Quotation accepted" without a deposit and "Deposit paid" open the ticket in Service Tickets.
+- **Tests:** `test_deposit_to_final_payment_journey` now checks each notice at its step (one "Send a quotation", acceptance text with the PHP 30,000.00 deposit, one "Deposit paid") plus two new tests (declined with reason; accepted without deposit). Journey + quotation suites 37 OK, new file 3 OK; `npm run build:frontend` passes; E2E 10: 2 passed; 30: 3 passed when run alone (an earlier run during a build had one API timeout).
+- **Change ledger:** `backend/services/office_next_steps.py` (new), `backend/services/views/inspection.py`, `backend/services/views/tickets.py`, `backend/services/tests/test_deposit_to_final_payment_journey.py`, `frontend/src/utils/notificationNavigation.js`, this handoff.
+
+## 2026-12-02 Client Request Detail: "Rate This Service" centered
+
+- **Change (owner request, `frontend/src/pages/client/ClientRequestDetail.jsx`):** the heading, the "How would you rate this service?" prompt, the five stars, and the "Rating submitted" summary (stars, feedback, Edit Rating) are centered; the feedback box and Submit/Cancel buttons stay full width. No logic change. `npm run build:frontend` passes; E2E 47 and 51 only check the heading and the "View and rate" link (unaffected).

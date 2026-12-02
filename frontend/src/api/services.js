@@ -320,11 +320,36 @@ export const postTicketProgress = async ({ ticketId, percent, note, photos = [] 
   }
 };
 
+// The full job timeline built by the server (status, progress, quotations, payments, handover,
+// inspection, equipment, after-sales), already filtered for the signed-in role. Newest first.
 export const fetchTicketTimeline = async (ticketId) => {
+  try {
+    const { data } = await api.get(`/services/service-tickets/${ticketId}/timeline/`);
+    const events = Array.isArray(data?.events) ? data.events : [];
+    return events.map((event) => ({
+      id: event.id,
+      ticketId,
+      kind: event.kind,
+      title: event.title,
+      status: event.kind === 'status' ? (event.status || event.title) : event.title,
+      actor: event.actor || '',
+      notes: event.notes || '',
+      percent: event.percent ?? null,
+      photos: Array.isArray(event.photos) ? event.photos : [],
+      tone: event.tone || '',
+      timestamp: event.timestamp,
+    }));
+  } catch {
+    // Older server or a failed call: fall back to status changes and progress reports only.
+    return fetchBasicTicketTimeline(ticketId);
+  }
+};
+
+const fetchBasicTicketTimeline = async (ticketId) => {
   try {
     // Status changes plus progress reports; a failure loading the reports still shows the statuses.
     const [{ data }, reports] = await Promise.all([
-      api.get('/services/status-history/', { params: { ticket: ticketId } }),
+      api.get('/services/status-history/', { params: { ticket: ticketId, page_size: 200 } }),
       fetchTicketProgress(ticketId).catch(() => []),
     ]);
     const events = Array.isArray(data) ? data : (Array.isArray(data?.results) ? data.results : []);

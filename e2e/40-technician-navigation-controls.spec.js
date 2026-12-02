@@ -148,8 +148,20 @@ test.describe('Technician navigation controls', () => {
     await expect.poll(() => status(tripJob)).toBe('Navigating');
     await expect.poll(() => onTheWayNotices(tripJob)).toBe(1);
 
+    // ── Too far away: a clear warning by the button, and the job stays Navigating ──
+    await page.evaluate((next) => window.__e2eMoveTo(next), { latitude: SITE.latitude + 0.05, longitude: SITE.longitude });
+    await page.getByRole('button', { name: 'Mark Arrived' }).click();
+    const tooFar = page.getByRole('alert').filter({ hasText: 'Too far to mark arrival' });
+    await expect(tooFar).toBeVisible({ timeout: 30000 });
+    await expect(tooFar).toContainText(/You are \d+(\.\d)? km from the job site\./);
+    await expect(tooFar).toContainText('You need to be within');
+    await expect(page.getByText(/Distance meters/)).toHaveCount(0);
+    expect(await status(tripJob)).toBe('Navigating');
+    await page.evaluate((next) => window.__e2eMoveTo(next), SITE);
+
     // ── Mark Arrived, then Proceed to Job ──
     await page.getByRole('button', { name: 'Mark Arrived' }).click();
+    await expect(tooFar).toHaveCount(0);
     await expect.poll(() => status(tripJob)).toBe('Arrived on Site');
     await expect(page.getByRole('link', { name: 'Proceed to Job' })).toHaveAttribute('href', `/technician/my-jobs?ticketId=${tripJob}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);

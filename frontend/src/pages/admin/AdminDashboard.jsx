@@ -12,6 +12,7 @@ import {
   FiTrendingUp,
   FiExternalLink,
   FiMoreHorizontal,
+  FiInfo,
   FiX
 } from 'react-icons/fi';
 import Layout from '../../components/layout/Layout';
@@ -810,7 +811,14 @@ export default function AdminDashboard() {
               </div>
             </div>
             
-            {canReviewRequests && <div className="border-t border-slate-100 bg-slate-50 px-6 py-4 rounded-b-2xl flex flex-wrap items-center justify-between gap-3">
+            {canReviewRequests && <div className="border-t border-slate-100 bg-slate-50 px-6 py-4 rounded-b-2xl">
+              {viewingRequestDetails.service_requires_site_inspection ? (
+                <p className="mb-3 flex items-start gap-2 text-xs text-slate-600">
+                  <FiInfo className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+                  <span>This service needs a site inspection before any work starts.</span>
+                </p>
+              ) : null}
+              <div className="flex items-center justify-between gap-3">
               <details className="group relative">
                 <summary className="inline-flex min-h-10 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-200 [&::-webkit-details-marker]:hidden">
                   <FiMoreHorizontal aria-hidden="true" />
@@ -833,8 +841,7 @@ export default function AdminDashboard() {
               
               {viewingRequestDetails.service_requires_site_inspection ? (
                 // The server always opens an inspection for these services, so offer only that path.
-                <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-xs text-slate-500">This service requires a site inspection before work.</p>
+                <div className="flex flex-wrap items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setRequestDecision({ type: 'approve_inspection', id: viewingRequestDetails.id, label: viewingRequestDetails.service_summary || viewingRequestDetails.service_type_name || 'this request' })}
@@ -845,7 +852,7 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center justify-end gap-3">
                   <button
                     type="button"
                     onClick={() => setRequestDecision({ type: 'approve_inspection', id: viewingRequestDetails.id, label: viewingRequestDetails.service_summary || viewingRequestDetails.service_type_name || 'this request' })}
@@ -864,6 +871,7 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               )}
+              </div>
             </div>}
           </div>
         </div>

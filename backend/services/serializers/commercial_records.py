@@ -211,6 +211,18 @@ class QuotationRecordSerializer(serializers.ModelSerializer):
             )
         return quotation
 
+    # "PHP 1,500.00", "₱1500", "1500.5": commas only in groups of three, at most two decimals.
+    MONEY_TEXT = re.compile(r'^(?:PHP|Php|php|₱)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$')
+
+    def validate_total_amount(self, value):
+        text = str(value or '').strip()
+        if text and not self.MONEY_TEXT.match(text):
+            # A typo such as "1,500,00" would otherwise be read as 150,000.
+            raise serializers.ValidationError(
+                'Enter the total as a number such as 1500, 1,500.00 or PHP 1,500.00.'
+            )
+        return value
+
     def validate(self, attrs):
         if self.instance and self.instance.status == 'Accepted':
             raise serializers.ValidationError("Cannot update a Quotation Record that has already been accepted.")

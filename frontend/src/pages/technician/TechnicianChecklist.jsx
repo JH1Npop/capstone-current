@@ -3,7 +3,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import Layout from '../../components/layout/Layout';
 import { PanelSkeleton } from '../../components/ui/LoadingSkeleton';
 import { fetchServiceTypes, fetchTechnicianJob, submitChecklist } from '../../api/api';
-import { FiCheckSquare, FiImage, FiSend, FiVideo, FiTool } from 'react-icons/fi';
+import { FiCheck, FiCheckSquare, FiImage, FiSend, FiVideo, FiTool } from 'react-icons/fi';
 import { formatTicketId } from '../../utils/roleIds';
 import { getLocalDateInputValue } from '../../utils/date';
 import SolarCommissioningChecklistForm from '../../components/documents/SolarCommissioningChecklistForm';
@@ -184,12 +184,26 @@ const isStepPhotoRequired = (step) => Boolean(
   )
 );
 
+// The service name is shown once as a group heading, so the chip holds only the item.
 const getEquipmentLabel = (item) => {
   if (typeof item === 'string') return item;
   const name = item?.name || 'Equipment';
   const quantity = Number(item?.quantity || 0);
-  const label = quantity > 1 ? `${name} x${quantity}` : name;
-  return item?.service_type_name ? `${item.service_type_name}: ${label}` : label;
+  return quantity > 1 ? `${name} × ${quantity}` : name;
+};
+
+const groupEquipmentByService = (items) => {
+  const groups = [];
+  items.forEach((item) => {
+    const service = (typeof item === 'object' && item?.service_type_name) || '';
+    let group = groups.find((entry) => entry.service === service);
+    if (!group) {
+      group = { service, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  });
+  return groups;
 };
 
 const annotateProcedure = (step, serviceType, sourceStepIndex) => ({
@@ -944,47 +958,80 @@ export default function TechnicianChecklist() {
           <h3 className="flex items-center gap-2 text-sm font-semibold text-sky-900">
             <FiTool size={16} /> Required Equipment ({requiredEquipment.length})
           </h3>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {requiredEquipment.map((item, idx) => (
-              <span
-                key={idx}
-                className="rounded-full bg-white px-3 py-1 text-xs font-medium text-sky-800 shadow-sm border border-sky-200"
-              >
-                {getEquipmentLabel(item)}
-              </span>
-            ))}
-          </div>
+          <p className="mt-1 text-xs text-sky-800/80">Bring these to the site.</p>
+          {(() => {
+            const groups = groupEquipmentByService(requiredEquipment);
+            const showHeadings = groups.length > 1;
+            return groups.map((group) => (
+              <div key={group.service || 'other'} className="mt-3">
+                {showHeadings ? (
+                  <p className="mb-1.5 text-xs font-semibold text-sky-900">{group.service || 'Other equipment'}</p>
+                ) : null}
+                <ul className="flex flex-wrap gap-2">
+                  {group.items.map((item, idx) => (
+                    <li
+                      key={`${group.service}-${idx}`}
+                      className="rounded-full border border-sky-200 bg-white px-3 py-1 text-xs font-medium text-sky-800 shadow-sm"
+                    >
+                      {getEquipmentLabel(item)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ));
+          })()}
         </div>
       )}
 
-      <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-2 flex items-center justify-between text-sm">
-          <span className="font-semibold text-slate-700">Completion progress</span>
-          <span className="font-bold text-emerald-700">{Math.round(progress)}%</span>
-        </div>
-        <div className="h-3 w-full rounded-full bg-slate-100">
-          <div
-            className="h-3 rounded-full bg-emerald-500 transition-all duration-500"
-            style={{ width: `${progress}%` }}
-          ></div>
-        </div>
-      </div>
-
       <div className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
               Step {Math.min(currentWizardStep + 1, totalWizardSteps)} of {totalWizardSteps}
             </p>
             <h3 className="mt-1 text-lg font-semibold text-slate-900">{currentWizardLabel}</h3>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 sm:w-56">
-            <div
-              className="h-full rounded-full bg-brand-500 transition-all"
-              style={{ width: `${((currentWizardStep + 1) / totalWizardSteps) * 100}%` }}
-            />
-          </div>
+          {steps.length > 0 ? (
+            <p className="text-xs font-semibold text-emerald-700">
+              {steps.filter((_, index) => completed[index]).length} of {steps.length} work steps done
+            </p>
+          ) : null}
         </div>
+        {/* Simple step tracker: done stages get a check, the current stage is bold. */}
+        <ol
+          className="grid"
+          style={{ gridTemplateColumns: `repeat(${totalWizardSteps}, minmax(0, 1fr))` }}
+          aria-label={`Checklist stages: ${currentWizardLabel}`}
+        >
+          {Array.from({ length: totalWizardSteps }, (_, index) => {
+            const done = index < currentWizardStep;
+            const isCurrent = index === currentWizardStep;
+            const lineFill = done ? 100 : isCurrent ? (index === procedureWizardStep ? Math.max(progress, 8) : 35) : 0;
+            return (
+              <li key={index} aria-current={isCurrent ? 'step' : undefined} className="relative flex flex-col items-center text-center">
+                {index < totalWizardSteps - 1 ? (
+                  <span className="absolute left-1/2 top-[11px] h-1 w-full rounded-full bg-slate-200" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${lineFill}%` }} />
+                  </span>
+                ) : null}
+                <span
+                  className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
+                    done ? 'bg-emerald-500 text-white' : isCurrent ? 'border-2 border-emerald-500 bg-white text-emerald-700' : 'border-2 border-slate-300 bg-white text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {done ? <FiCheck size={13} strokeWidth={3} /> : index + 1}
+                </span>
+                <span className={`mt-1.5 px-0.5 text-[10px] leading-tight sm:text-xs ${
+                  isCurrent ? 'font-bold text-slate-900' : done ? 'text-slate-700' : 'text-slate-400'
+                }`}
+                >
+                  {getWizardStepLabel(index)}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
 
       {currentWizardStep === procedureWizardStep && (

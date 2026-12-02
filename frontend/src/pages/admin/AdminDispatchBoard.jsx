@@ -52,6 +52,24 @@ const technicianMatchesSkill = (technician, filterSkill) => {
   return technicianSkills.includes(normalizeSkillValue(filterSkill));
 };
 
+// A request can hold several services; fall back to the main service for older tickets.
+const getTicketServiceTypeIds = (ticket) => {
+  const ids = (Array.isArray(ticket?.serviceItems) ? ticket.serviceItems : [])
+    .map((item) => Number(item?.service_type))
+    .filter(Boolean);
+  if (ids.length) return [...new Set(ids)];
+  return ticket?.serviceTypeId ? [Number(ticket.serviceTypeId)] : [];
+};
+
+const getTicketServiceNames = (ticket) => {
+  const names = new Map();
+  (Array.isArray(ticket?.serviceItems) ? ticket.serviceItems : []).forEach((item) => {
+    if (item?.service_type && item?.service_type_name) names.set(Number(item.service_type), item.service_type_name);
+  });
+  if (!names.size && ticket?.serviceTypeId) names.set(Number(ticket.serviceTypeId), ticket.service || 'Service');
+  return names;
+};
+
 const technicianMatchesService = (technician, serviceTypeId, serviceTypeName = '') => {
   if (!serviceTypeId) {
     return true;
@@ -240,13 +258,18 @@ export default function AdminDispatchBoard() {
       return;
     }
 
-    const serviceMaterials = materialTemplates.filter((requirement) => (
-      Number(requirement.service_type) === Number(selectedTicket.serviceTypeId) && requirement.auto_reserve !== false
-    ));
-    setEquipmentPlan(serviceMaterials.map((requirement) => ({
-      item: Number(requirement.item),
-      quantity: String(requirement.quantity || 1)
-    })).filter((reservation) => reservation.item));
+    // Every service on the request contributes its standard equipment; an item needed by two
+    // services becomes one row with the quantities added together.
+    const serviceIds = new Set(getTicketServiceTypeIds(selectedTicket));
+    const quantityByItem = new Map();
+    materialTemplates
+      .filter((requirement) => serviceIds.has(Number(requirement.service_type)) && requirement.auto_reserve !== false)
+      .forEach((requirement) => {
+        const itemId = Number(requirement.item);
+        if (!itemId) return;
+        quantityByItem.set(itemId, (quantityByItem.get(itemId) || 0) + Number(requirement.quantity || 1));
+      });
+    setEquipmentPlan([...quantityByItem].map(([item, quantity]) => ({ item, quantity: String(quantity) })));
   }, [selectedTicket, selectedTicketIsInspection, materialTemplates]);
 
   const selectLeadTechnician = (tech) => {
@@ -296,7 +319,7 @@ export default function AdminDispatchBoard() {
         dispatchStage: selectedTicketIsInspection ? 'inspection' : 'service',
         equipmentReservations: (selectedTicketIsInspection ? [] : equipmentPlan)
           .map((entry) => ({
-            ...entry,
+            item: entry.item,
             quantity: Number(entry.quantity || 0)
           }))
           .filter((entry) => entry.item && entry.quantity > 0)
@@ -410,9 +433,17 @@ const paginatedAssignedTickets = assignedTickets.slice(
     : filteredTechs
   ).sort((firstTech, secondTech) => getDispatchSortRank(firstTech) - getDispatchSortRank(secondTech));
   const selectedCrew = technicians.filter((tech) => selectedCrewIds.includes(tech.id));
+  const selectedServiceIds = getTicketServiceTypeIds(selectedTicket);
+  const selectedServiceNames = getTicketServiceNames(selectedTicket);
   const selectedServiceMaterials = selectedTicket
-    ? materialTemplates.filter((requirement) => Number(requirement.service_type) === Number(selectedTicket.serviceTypeId))
+    ? materialTemplates.filter((requirement) => selectedServiceIds.includes(Number(requirement.service_type)))
     : [];
+  const hasSeveralServices = selectedServiceIds.length > 1;
+  // Which of this ticket's services list an item as standard equipment (for the row tag).
+  const servicesNeedingItem = (itemId) => selectedServiceMaterials
+    .filter((requirement) => Number(requirement.item) === Number(itemId))
+    .map((requirement) => selectedServiceNames.get(Number(requirement.service_type)) || requirement.service_type_name || 'Service')
+    .filter((name, index, names) => names.indexOf(name) === index);
   const selectedTicketReservations = Array.isArray(selectedTicket?.inventoryReservations)
     ? selectedTicket.inventoryReservations.filter((reservation) => reservation.status !== 'cancelled')
     : [];
@@ -669,7 +700,9 @@ const paginatedAssignedTickets = assignedTickets.slice(
                       </p>
                     ) : selectedServiceMaterials.length > 0 && (
                       <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-700">
-                        Pre-filled from {selectedServiceMaterials.length} service requirement{selectedServiceMaterials.length === 1 ? '' : 's'}. Review the quantities below.
+                        {hasSeveralServices
+                          ? `Pre-filled from the standard equipment of ${selectedServiceIds.length} services (${[...selectedServiceNames.values()].join(', ')}). Items both services need are combined. Review the quantities below.`
+                          : `Pre-filled from ${selectedServiceMaterials.length} service requirement${selectedServiceMaterials.length === 1 ? '' : 's'}. Review the quantities below.`}
                       </p>
                     )}
 
@@ -685,7 +718,13 @@ const paginatedAssignedTickets = assignedTickets.slice(
                     )}
 
                     {!selectedTicketIsInspection && selectedEquipmentItems.length > 0 ? (
-                      <div className="mt-3 space-y-2">
+                      <div className="mt-3 overflow-hidden rounded-lg border border-surface-200 bg-white">
+                        <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_2rem] gap-2 border-b border-surface-200 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500" aria-hidden="true">
+                          <span>Item</span>
+                          <span>Qty</span>
+                          <span />
+                        </div>
+                        <ul className="divide-y divide-surface-200">
                         {selectedEquipmentItems.map((entry, index) => {
                           const availableQuantity = Number(
                             entry.itemDetails?.available_quantity ??
@@ -700,22 +739,14 @@ const paginatedAssignedTickets = assignedTickets.slice(
                           const requestedQuantity = Number(entry.quantity || 0);
                           const shortageQuantity = Math.max(requestedQuantity - availableForPlan, 0);
                           return (
-                            <div key={`${entry.item}-${index}`} className={`rounded-lg border bg-white p-3 ${shortageQuantity ? 'border-amber-300' : 'border-surface-200'}`}>
-                              <div className="flex items-center justify-between gap-3">
-                                <label htmlFor={`equipment-item-${index}`} className="text-xs font-semibold uppercase tracking-wider text-slate-500">Inventory item</label>
-                                <button
-                                  type="button"
-                                  onClick={() => removeEquipmentPlanRow(index)}
-                                  className="text-xs font-semibold text-slate-500 transition hover:text-rose-600"
-                                >
-                                  Remove
-                                </button>
-                              </div>
+                            <li key={`${entry.item}-${index}`} className={`px-3 py-2 ${shortageQuantity ? 'bg-amber-50/60' : ''}`}>
+                              <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_2rem] items-center gap-2">
+                              <label htmlFor={`equipment-item-${index}`} className="sr-only">Inventory item</label>
                               <select
                                 id={`equipment-item-${index}`}
                                 value={entry.item}
                                 onChange={(event) => updateEquipmentPlanRow(index, { item: Number(event.target.value) })}
-                                className="mt-1.5 w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                                className="w-full min-w-0 rounded-lg border border-surface-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
                               >
                                 {inventoryItems.map((item) => {
                                   const itemAvailable = Number(item.available_quantity ?? item.availableQuantity ?? item.quantity ?? 0);
@@ -727,35 +758,48 @@ const paginatedAssignedTickets = assignedTickets.slice(
                                   );
                                 })}
                               </select>
-
-                              <div className="mt-3 grid gap-3 sm:grid-cols-[112px_1fr] sm:items-end">
-                                <div>
-                                  <label htmlFor={`equipment-quantity-${index}`} className="text-xs font-semibold uppercase tracking-wider text-slate-500">Quantity</label>
-                                  <input
-                                    id={`equipment-quantity-${index}`}
-                                    aria-describedby={`equipment-stock-${index}`}
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    value={entry.quantity}
-                                    onChange={(event) => updateEquipmentPlanRow(index, { quantity: event.target.value.replace(/[^\d]/g, '') })}
-                                    className="mt-1.5 w-full rounded-lg border border-surface-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
-                                  />
-                                </div>
-                                <div id={`equipment-stock-${index}`} className={`rounded-lg px-3 py-2 text-xs ${shortageQuantity ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
-                                  <p className="font-semibold">{availableForPlan} available for this plan</p>
-                                  <p className="mt-0.5">
-                                    {shortageQuantity
-                                      ? `Short by ${shortageQuantity}; only available stock will be reserved.`
-                                      : currentReservationQuantity
-                                        ? `${currentReservationQuantity} already reserved for this ticket.`
-                                        : 'Stock is sufficient for this quantity.'}
-                                  </p>
-                                </div>
+                              <label htmlFor={`equipment-quantity-${index}`} className="sr-only">Quantity</label>
+                              <input
+                                id={`equipment-quantity-${index}`}
+                                aria-describedby={`equipment-stock-${index}`}
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={entry.quantity}
+                                onChange={(event) => updateEquipmentPlanRow(index, { quantity: event.target.value.replace(/[^\d]/g, '') })}
+                                className="w-full rounded-lg border border-surface-200 bg-white px-2 py-1.5 text-xs tabular-nums text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeEquipmentPlanRow(index)}
+                                aria-label="Remove"
+                                title="Remove this item"
+                                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <FiX size={15} aria-hidden="true" />
+                              </button>
                               </div>
-                            </div>
+                              {hasSeveralServices ? (() => {
+                                const forServices = servicesNeedingItem(entry.item);
+                                return (
+                                  <p className="mt-1">
+                                    <span className={`inline-flex max-w-full rounded-md px-1.5 py-0.5 text-[11px] font-medium ${forServices.length ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'}`}>
+                                      <span className="truncate">{forServices.length ? `For ${forServices.join(' + ')}` : 'Added by hand'}</span>
+                                    </span>
+                                  </p>
+                                );
+                              })() : null}
+                              <p id={`equipment-stock-${index}`} className={`mt-1 text-[11px] ${shortageQuantity ? 'font-medium text-amber-800' : 'text-emerald-700'}`}>
+                                {shortageQuantity
+                                  ? `${availableForPlan} available. Short by ${shortageQuantity}; only available stock will be reserved.`
+                                  : currentReservationQuantity
+                                    ? `${availableForPlan} available · ${currentReservationQuantity} already reserved for this ticket.`
+                                    : `${availableForPlan} available · stock is enough.`}
+                              </p>
+                            </li>
                           );
                         })}
+                        </ul>
                       </div>
                     ) : (
                       <div className="mt-3 rounded-lg border border-dashed border-surface-200 bg-white px-3 py-3 text-xs text-slate-500">
@@ -957,10 +1001,10 @@ const paginatedAssignedTickets = assignedTickets.slice(
               </div>
             )}
           </div>
-          <table className="hidden w-full text-sm md:table">
+          <table className="wrap-cells hidden w-full text-sm md:table">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-24 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Ticket
                 </th>
 
@@ -968,27 +1012,27 @@ const paginatedAssignedTickets = assignedTickets.slice(
                   Service / Client
                 </th>
 
-                <th className="px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-32 px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Assigned To
                 </th>
 
-                <th className="hidden xl:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-36 hidden xl:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Assigned By
                 </th>
 
-                <th className="hidden lg:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-32 hidden lg:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Assigned Time
                 </th>
 
-                <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-40 px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Status
                 </th>
 
-                <th className="hidden lg:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-24 hidden lg:table-cell px-3 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Crew
                 </th>
 
-                <th className="px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-20 px-3 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Action
                 </th>
               </tr>
@@ -1019,21 +1063,18 @@ const paginatedAssignedTickets = assignedTickets.slice(
                     </td>
 
                     {/* Service / Client */}
-                    <td className="px-3 py-3">
+                    <td className="min-w-[13rem] px-3 py-3">
                       <div className="space-y-1">
-                        <div className="font-medium text-slate-900">
+                        <div className="break-words font-medium text-slate-900">
                           {ticket.service}
                         </div>
 
-                        <div className="text-xs text-slate-500">
-                          Client {formatClientId(ticket.clientId)}
-                        </div>
-
-                        <div className="truncate text-xs text-slate-500">
+                        <div className="break-words text-xs text-slate-500">
                           {ticket.clientFullname || ticket.client}
+                          <span className="text-slate-400"> · {formatClientId(ticket.clientId)}</span>
                         </div>
 
-                        <span className="inline-flex rounded-md bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700">
+                        <span className="mt-0.5 inline-flex rounded-md bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700">
                           {ticket.requestSourceLabel}
                         </span>
                       </div>
@@ -1061,7 +1102,7 @@ const paginatedAssignedTickets = assignedTickets.slice(
 
                         <div className="text-xs text-slate-500">
                           {ticket.assignedById
-                            ? `${ticket.assignedByRole || 'admin'} ${formatRoleId(
+                            ? `${(ticket.assignedByRole || 'admin') === 'superadmin' ? 'Superadmin' : 'Admin'} · ${formatRoleId(
                                 ticket.assignedByRole || 'admin',
                                 ticket.assignedById
                               )}`
@@ -1132,10 +1173,9 @@ const paginatedAssignedTickets = assignedTickets.slice(
           </table>
           <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-slate-500">
-              Showing {assignedTickets.length ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}
-              -
-              {Math.min(currentPage * ITEMS_PER_PAGE, assignedTickets.length)}
-              of {assignedTickets.length}
+              {assignedTickets.length
+                ? `Showing ${(currentPage - 1) * ITEMS_PER_PAGE + 1}-${Math.min(currentPage * ITEMS_PER_PAGE, assignedTickets.length)} of ${assignedTickets.length} assignment${assignedTickets.length === 1 ? '' : 's'}`
+                : 'No assignments yet'}
             </p>
 
             <div className="flex flex-wrap items-center gap-2">

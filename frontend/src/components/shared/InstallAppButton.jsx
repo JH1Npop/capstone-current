@@ -4,7 +4,8 @@ import usePwaInstallPrompt from '../../hooks/usePwaInstallPrompt';
 
 // Always visible until the app is installed. With a browser prompt it installs in one tap;
 // otherwise (iPhone Safari, or a browser that has not offered the prompt) it shows the steps.
-export default function InstallAppButton({ className = '', label = 'Install app', labelClassName = '' }) {
+// `label` is the accessible name; `text` (optional) is a shorter visible label.
+export default function InstallAppButton({ className = '', label = 'Install app', labelClassName = '', text = '' }) {
   const { canInstall, isInstalled, isIos, install } = usePwaInstallPrompt();
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -30,7 +31,7 @@ export default function InstallAppButton({ className = '', label = 'Install app'
         className={className || 'inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-brand-50 hover:text-brand-700'}
       >
         <FiDownload size={16} aria-hidden="true" />
-        <span className={labelClassName}>{label}</span>
+        <span className={labelClassName}>{text || label}</span>
       </button>
       {helpOpen && !canInstall && (
         <div
