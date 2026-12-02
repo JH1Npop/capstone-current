@@ -825,7 +825,12 @@ def save_uploaded_proof_media(*, ticket, uploaded_files, request=None, media_typ
         )
         if saved_names is not None:
             saved_names.append(stored_name)
-        file_url = default_storage.url(stored_name)
+        # Cloudinary returns the public ID without the file extension, and the
+        # storage picks image/video/raw delivery from that extension. Without it
+        # a photo URL points at raw delivery, which 404s, so add the checked
+        # extension back before building the URL.
+        url_name = stored_name if Path(stored_name).suffix else f'{stored_name}{safe_extension}'
+        file_url = default_storage.url(url_name)
         if request is not None:
             file_url = request.build_absolute_uri(file_url)
 

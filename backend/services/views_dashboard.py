@@ -102,6 +102,28 @@ def _serialize_client_details(user, service_request=None):
     }
 
 
+def _status_times(job):
+    """Latest time each status was recorded for the job (status history is prefetched)."""
+    times = {}
+    for event in job.status_history.all():
+        if event.timestamp and (event.status not in times or event.timestamp > times[event.status]):
+            times[event.status] = event.timestamp
+    return {status: moment.isoformat() for status, moment in times.items()}
+
+
+def _latest_progress_report(job):
+    """The newest progress report (prefetched): note, percent and when, for the step tracker."""
+    reports = list(job.progress_updates.all())
+    if not reports:
+        return None
+    latest = max(reports, key=lambda row: (row.updated_at, row.pk))
+    return {
+        'note': (latest.comment or '').strip()[:140],
+        'percent': latest.percent_complete,
+        'at': latest.updated_at.isoformat() if latest.updated_at else None,
+    }
+
+
 def _serialize_active_technician_jobs(assigned_admin=None):
     """Get all active technician jobs."""
     active_jobs = ServiceTicket.objects.select_related(
@@ -135,6 +157,11 @@ def _serialize_active_technician_jobs(assigned_admin=None):
             'progress_label': workflow_progress['label'],
             'progress_basis': workflow_progress['basis'],
             'progress_paused': workflow_progress['is_paused'],
+            'progress_stage_status': workflow_progress.get('stage_status', ''),
+            'status_times': _status_times(job),
+            'latest_report': _latest_progress_report(job),
+            'scheduled_date': job.scheduled_date.isoformat() if job.scheduled_date else None,
+            'scheduled_time_slot': job.scheduled_time_slot or '',
             'progress_track': workflow_progress['track'],
             'progress_track_label': workflow_progress['track_label'],
             'sla_minutes_remaining': _calculate_sla_minutes_remaining(job),

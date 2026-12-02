@@ -183,6 +183,9 @@ const mergeRequestWithTicket = (serviceRequest, ticket) => {
     progress_paused: Boolean(ticket.workflow_progress_paused),
     progress_track: ticket.workflow_progress_track || 'service',
     progress_track_label: ticket.workflow_progress_track_label || 'Service job',
+    // For the step tracker: the ticket's status as stored ("In Progress") and, when paused, the stage before the hold.
+    ticket_status_label: ticket.status || '',
+    progress_stage_status: ticket.workflow_progress_stage_status || '',
   };
 };
 

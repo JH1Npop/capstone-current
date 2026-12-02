@@ -21,6 +21,25 @@ const formatMoney = (value) => Number(value || 0).toLocaleString('en-PH', {
   currency: 'PHP',
 });
 
+// Amounts are stored as text ("PHP 1,500.00", "1500"); read the number so every amount looks the same.
+const parseMoneyText = (value) => {
+  const cleaned = String(value ?? '').replace(/[^0-9.-]/g, '');
+  if (!cleaned) return null;
+  const number = Number(cleaned);
+  return Number.isFinite(number) ? number : null;
+};
+const formatMoneyText = (value) => {
+  const number = parseMoneyText(value);
+  return number === null ? (value || '') : formatMoney(number);
+};
+
+// The terms text often starts with its own "Terms of Payment:" heading; the card already labels it.
+const stripTermsLabel = (text) => String(text || '').replace(/^\s*(terms of payment|payment terms)\s*:\s*/i, '').trim();
+
+const hasMaterialContent = (row) => Boolean(
+  row && [row.description, row.name, row.qty, row.quantity, row.amount, row.unitPrice].some((value) => String(value ?? '').trim())
+);
+
 function Field({ label, value }) {
   if (!value) return null;
   return (
@@ -98,7 +117,7 @@ export default function ClientJobDecisions({ ticketId, onChanged, jobCancelled =
     }
   };
 
-  const materials = Array.isArray(visibleQuotation?.bill_of_materials) ? visibleQuotation.bill_of_materials : [];
+  const materials = Array.isArray(visibleQuotation?.bill_of_materials) ? visibleQuotation.bill_of_materials.filter(hasMaterialContent) : [];
   // The server refuses acceptance after the validity period; the office then sends an updated quotation.
   const expired = visibleQuotation?.status === 'Sent' && Boolean(visibleQuotation.is_expired);
 
@@ -134,9 +153,9 @@ export default function ClientJobDecisions({ ticketId, onChanged, jobCancelled =
           </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
-            <Field label="Total" value={visibleQuotation.total_amount} />
+            <Field label="Total" value={formatMoneyText(visibleQuotation.total_amount)} />
             <Field label="Required deposit" value={visibleQuotation.deposit_policy !== 'none' ? formatMoney(visibleQuotation.required_deposit_amount) : 'None'} />
-            <Field label="Balance" value={visibleQuotation.balance_amount} />
+            <Field label="Balance" value={formatMoneyText(visibleQuotation.balance_amount)} />
           </div>
           {visibleQuotation.deposit_policy !== 'none' ? (
             <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
@@ -170,7 +189,12 @@ export default function ClientJobDecisions({ ticketId, onChanged, jobCancelled =
             </div>
           ) : null}
           <BillingPlanPanel quotation={visibleQuotation} />
-          {visibleQuotation.payment_terms ? <p className="mt-3 text-sm text-slate-600"><span className="font-medium text-slate-800">Payment terms:</span> {visibleQuotation.payment_terms}</p> : null}
+          {stripTermsLabel(visibleQuotation.payment_terms) ? (
+            <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              <p className="text-xs font-medium text-slate-500">Payment terms</p>
+              <p className="mt-0.5 whitespace-pre-line text-slate-800">{stripTermsLabel(visibleQuotation.payment_terms)}</p>
+            </div>
+          ) : null}
           {visibleQuotation.warranty_terms ? <p className="mt-1 text-sm text-slate-600"><span className="font-medium text-slate-800">Warranty:</span> {visibleQuotation.warranty_terms}</p> : null}
 
           {materials.length ? (
@@ -181,7 +205,7 @@ export default function ClientJobDecisions({ ticketId, onChanged, jobCancelled =
                   <tr key={`${row.description}-${index}`} className="border-t border-slate-100">
                     <td className="px-3 py-2 text-slate-800">{row.description || row.name || 'Item'}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-slate-600">{row.qty || row.quantity || ''} {row.unit || ''}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-900">{row.amount || ''}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-slate-900">{row.amount ? formatMoneyText(row.amount) : '—'}</td>
                   </tr>
                 ))}</tbody>
               </table>

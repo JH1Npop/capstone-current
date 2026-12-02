@@ -2647,6 +2647,15 @@ class ServiceTicketViewSet(TechniciansLeaveCancelledJobsMixin, viewsets.ModelVie
         })
 
     @action(detail=True, methods=['get'])
+    def timeline(self, request, pk=None):
+        """The job's full timeline for the caller: status, progress, quotations, payments, handover,
+        inspection, equipment and after-sales, filtered by role and capability (services/ticket_timeline.py)."""
+        from services.ticket_timeline import build_ticket_timeline
+
+        ticket = self.get_object()
+        return Response({'ticket_id': ticket.id, 'events': build_ticket_timeline(ticket, request.user)})
+
+    @action(detail=True, methods=['get'])
     def proof_images(self, request, pk=None):
         """
         Secure proof image access with role-based permissions.
@@ -2996,15 +3005,10 @@ class QuotationRecordViewSet(viewsets.ModelViewSet):
         quotation.client_response_note = note
         quotation.save(update_fields=['status', 'client_responded_at', 'client_response_note', 'updated_at'])
         client_name = _display_name(request.user) or request.user.username
-        _notify_admin_superadmin(
-            message=(
-                f"{client_name} {'accepted' if decision == 'accept' else 'declined'} quotation "
-                f"{quotation.quotation_number} for ticket #{quotation.ticket_id}."
-                + (f" Note: {note}" if note else '')
-            ),
-            notification_type='success' if decision == 'accept' else 'warning',
-            include_user=quotation.ticket.assigned_admin if quotation.ticket.assigned_admin_id else None,
-        )
+        # Tell the office the answer and the next step (record the deposit, approve, or revise).
+        from services.office_next_steps import notify_quotation_answered
+
+        notify_quotation_answered(quotation, accepted=decision == 'accept', client_name=client_name, note=note)
         return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=['post'], url_path='deposit-payments')
@@ -3051,6 +3055,10 @@ class QuotationRecordViewSet(viewsets.ModelViewSet):
         )
         quotation._prefetched_objects_cache.pop('deposit_payments', None)
         updated = quotation_deposit_summary(quotation)
+        if summary['deposit_status'] != 'paid' and updated['deposit_status'] == 'paid':
+            from services.office_next_steps import notify_deposit_settled
+
+            notify_deposit_settled(quotation)
         create_notification(
             quotation.client,
             (

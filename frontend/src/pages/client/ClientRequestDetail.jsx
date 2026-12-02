@@ -4,6 +4,7 @@ import Layout from '../../components/layout/Layout';
 import { ListSkeleton, PanelSkeleton } from '../../components/ui/LoadingSkeleton';
 import StatusBadge from '../../components/ui/StatusBadge';
 import TicketTimelineModal from '../../components/shared/TicketTimelineModal';
+import JobStepTracker from '../../components/shared/JobStepTracker';
 import { FiArrowLeft, FiClock, FiImage, FiShoppingBag, FiStar, FiX } from 'react-icons/fi';
 import ConfirmationDialog from '../../components/shared/ConfirmationDialog';
 import { api, canClientDismissRequest, cancelServiceRequest, fetchRequestDetail, fetchSalesRecords, fetchTicketTimeline, requestTicketReschedule, submitRequestRating } from '../../api/api';
@@ -389,27 +390,29 @@ export default function ClientRequestDetail() {
             </div>
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Progress</p>
-              {request.has_ticket || request.progress > 0 ? (
-                <div className="space-y-2">
-                  <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden shadow-inner">
-                    <div
-                      className="h-full rounded-full bg-brand-500 transition-all duration-500"
-                      style={{ width: `${request.progress}%` }}
-                      role="progressbar"
-                      aria-label={request.progress_label || 'Current workflow stage'}
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow={request.progress}
-                    ></div>
-                  </div>
+              {request.has_ticket && request.ticket_status_label && request.ticket_status_label !== 'Cancelled' ? (
+                <div className="space-y-3">
                   <p className="text-sm font-semibold text-slate-700">
                     {request.progress_track_label && `${request.progress_track_label} · `}
-                    {request.progress_label || 'Current workflow stage'} · {request.progress}%
+                    {request.progress_label || 'Current workflow stage'}
                   </p>
-                  {request.has_ticket && (
-                    <p className="text-xs text-slate-500">This marker follows the recorded job status; 100% means the work is completed.</p>
-                  )}
+                  <JobStepTracker
+                    showDetail={false}
+                    job={{
+                      status: request.ticket_status_label,
+                      progress: request.progress,
+                      progress_basis: request.progress_basis,
+                      progress_paused: request.progress_paused,
+                      progress_track: request.progress_track,
+                      progress_stage_status: request.progress_stage_status,
+                    }}
+                  />
                 </div>
+              ) : request.has_ticket || request.progress > 0 ? (
+                <p className="text-sm font-semibold text-slate-700">
+                  {request.progress_track_label && `${request.progress_track_label} · `}
+                  {request.progress_label || 'Current workflow stage'}
+                </p>
               ) : (
                 <p className="text-sm font-semibold text-slate-700">Waiting for progress update</p>
               )}
@@ -816,12 +819,12 @@ export default function ClientRequestDetail() {
             {/* Rating Section (for completed requests) */}
             {isCompleted && request.ticket_id && (
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h3 className="mb-4 text-base font-semibold text-slate-900">Rate This Service</h3>
+                <h3 className="mb-4 text-center text-base font-semibold text-slate-900">Rate This Service</h3>
 
                 {ratingSubmitted && !showRatingForm ? (
-                  <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+                  <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-center">
                     <p className="text-sm text-green-700 font-medium mb-2">Rating submitted</p>
-                    <div className="flex items-center gap-1 mb-3">
+                    <div className="flex items-center justify-center gap-1 mb-3">
                       {[...Array(5)].map((_, i) => (
                         <FiStar
                           key={i}
@@ -855,8 +858,8 @@ export default function ClientRequestDetail() {
                     {showRatingForm && (
                       <div className="space-y-4">
                         <div>
-                          <p className="text-sm text-slate-600 mb-3">How would you rate this service?</p>
-                          <div className="flex gap-2">
+                          <p className="mb-3 text-center text-sm text-slate-600">How would you rate this service?</p>
+                          <div className="flex justify-center gap-2">
                             {[1, 2, 3, 4, 5].map((star) => (
                               <button
                                 key={star}

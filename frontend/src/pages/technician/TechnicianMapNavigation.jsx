@@ -6,7 +6,11 @@ import { PanelSkeleton } from '../../components/ui/LoadingSkeleton';
 import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { FiNavigation, FiRefreshCw, FiFlag, FiChevronRight, FiPhone, FiMoreHorizontal, FiExternalLink } from 'react-icons/fi';
+import { FiNavigation, FiRefreshCw, FiFlag, FiChevronRight, FiPhone, FiMoreHorizontal, FiExternalLink, FiAlertTriangle } from 'react-icons/fi';
+
+const formatArrivalDistance = (meters) => (
+  meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`
+);
 import { fetchNavigationRoute, fetchTechnicianJob, fetchTechnicianJobs, fetchTechnicianTrackingPolicy, markTechnicianArrival, startJobNavigation, updateTechnicianLocation } from '../../api/api';
 import { useAuth } from '../../context/AuthContext';
 import { useGPSTracking } from '../../hooks/useGPSTracking';
@@ -211,6 +215,8 @@ export default function TechnicianMapNavigation() {
   const [arrived, setArrived] = useState(false);
   const [arrivalSaving, setArrivalSaving] = useState(false);
   const [arrivalMessage, setArrivalMessage] = useState('');
+  // Set when the server refuses arrival because the phone is too far from the job site.
+  const [arrivalTooFar, setArrivalTooFar] = useState(null);
   const [navigationStarted, setNavigationStarted] = useState(false);
   const [jobLoading, setJobLoading] = useState(Boolean(ticketId));
   const [routeLoading, setRouteLoading] = useState(false);
@@ -548,6 +554,7 @@ export default function TechnicianMapNavigation() {
     if (!ticketId || arrivalSaving) return;
     setArrivalSaving(true);
     setArrivalMessage('');
+    setArrivalTooFar(null);
     setError('');
     try {
       const result = await markTechnicianArrival(ticketId, {
@@ -563,7 +570,13 @@ export default function TechnicianMapNavigation() {
           : 'Arrival confirmed.'
       );
     } catch (err) {
-      setError(err.message || 'Unable to mark arrival.');
+      const distance = Number(err?.data?.distance_meters);
+      const radius = Number(err?.data?.radius_meters);
+      if (Number.isFinite(distance) && Number.isFinite(radius)) {
+        setArrivalTooFar({ distance, radius });
+      } else {
+        setError(err.message || 'Unable to mark arrival.');
+      }
     } finally {
       setArrivalSaving(false);
     }
@@ -870,6 +883,20 @@ export default function TechnicianMapNavigation() {
                   {startingTrip || pendingStart ? 'Starting trip…' : 'Start trip'}
                 </button>
               ) : !arrived ? (
+                <>
+                {arrivalTooFar ? (
+                  <div role="alert" className="rounded-xl border-2 border-red-300 bg-red-50 p-3 text-red-900 shadow-sm">
+                    <p className="flex items-center gap-2 text-base font-bold">
+                      <FiAlertTriangle className="shrink-0 text-red-600" size={20} aria-hidden="true" />
+                      Too far to mark arrival
+                    </p>
+                    <p className="mt-1 text-sm">
+                      You are <strong>{formatArrivalDistance(arrivalTooFar.distance)}</strong> from the job site.
+                      You need to be within <strong>{formatArrivalDistance(arrivalTooFar.radius)}</strong>.
+                    </p>
+                    <p className="mt-1 text-xs text-red-800">Go to the client's location, then tap Mark Arrived again. The office was told about this attempt.</p>
+                  </div>
+                ) : null}
                 <button
                   type="button"
                   onClick={markArrived}
@@ -879,6 +906,7 @@ export default function TechnicianMapNavigation() {
                   <FiFlag />
                   {arrivalSaving ? 'Marking arrival…' : !gpsLocation ? 'Share location to mark arrival' : 'Mark Arrived'}
                 </button>
+                </>
               ) : (
                 <Link
                   to={`/technician/my-jobs?ticketId=${ticketId}`}

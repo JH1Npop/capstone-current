@@ -1,5 +1,7 @@
 import { FiAlertCircle, FiMapPin, FiUser, FiClock } from 'react-icons/fi';
 import StatusBadge from '../ui/StatusBadge';
+import { formatTicketId } from '../../utils/roleIds';
+import JobStepTracker from './JobStepTracker';
 
 export default function ActiveTechnicianJobs({ jobs = [], title = 'Active Technician Jobs', onJobClick, onViewAll }) {
   if (!jobs || jobs.length === 0) {
@@ -21,7 +23,7 @@ export default function ActiveTechnicianJobs({ jobs = [], title = 'Active Techni
       <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
         <div>
           <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
-          <p className="mt-1 text-xs text-slate-500">{jobs.length} active job{jobs.length !== 1 ? 's' : ''}; markers follow recorded job status, not elapsed time</p>
+          <p className="mt-1 text-xs text-slate-500">{jobs.length} active job{jobs.length !== 1 ? 's' : ''} · steps follow what the technician has recorded</p>
         </div>
         {onViewAll && <button type="button" onClick={onViewAll} className="shrink-0 text-sm font-semibold text-brand-600 hover:text-brand-700">Open dispatch</button>}
       </div>
@@ -53,6 +55,7 @@ export default function ActiveTechnicianJobs({ jobs = [], title = 'Active Techni
             {/* Middle row: Service Type */}
             <div className="mb-3">
               <p className="text-sm text-slate-700">
+                {job.ticket_id || job.id ? <span className="mr-1.5 font-semibold text-brand-700">{formatTicketId(job.ticket_id || job.id)}</span> : null}
                 <span className="font-medium">{job.service_type}</span>
                 {job.priority && (
                   <>
@@ -71,9 +74,9 @@ export default function ActiveTechnicianJobs({ jobs = [], title = 'Active Techni
               </p>
             </div>
 
-            {/* Progress bar */}
+            {/* Step tracker */}
             <div className="mb-3">
-              <div className="flex items-center justify-between mb-1">
+              <div className="mb-3 flex items-center justify-between">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-wide ${
                     job.progress_track === 'inspection'
@@ -84,24 +87,8 @@ export default function ActiveTechnicianJobs({ jobs = [], title = 'Active Techni
                   </span>
                   <p className="truncate text-xs font-medium text-slate-600">{job.progress_label || 'Current workflow stage'}</p>
                 </div>
-                <p className="text-xs font-semibold text-slate-700">{job.progress ?? 0}%</p>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                <div
-                  className={`h-full transition-all ${
-                    job.progress_paused || job.status === 'On Hold'
-                      ? 'bg-yellow-500'
-                      : 'bg-gradient-to-r from-blue-500 to-emerald-500'
-                  }`}
-                  style={{ width: `${Math.min(job.progress ?? 0, 100)}%` }}
-                  role="progressbar"
-                  aria-label={job.progress_label || 'Current workflow stage'}
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow={job.progress ?? 0}
-                />
-              </div>
-              <p className="mt-1.5 text-xs text-slate-400">Status checkpoint · 100% only after completion</p>
+              <JobStepTracker job={job} />
             </div>
 
             {/* Bottom row: Location and Start Time */}

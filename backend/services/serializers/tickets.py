@@ -216,6 +216,7 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
     workflow_progress_paused = serializers.SerializerMethodField()
     workflow_progress_track = serializers.SerializerMethodField()
     workflow_progress_track_label = serializers.SerializerMethodField()
+    workflow_progress_stage_status = serializers.SerializerMethodField()
 
     def _workflow_progress(self, obj):
         cache_name = '_serialized_workflow_progress'
@@ -240,6 +241,10 @@ class ServiceTicketSerializer(serializers.ModelSerializer):
 
     def get_workflow_progress_track_label(self, obj):
         return self._workflow_progress(obj)['track_label']
+
+    def get_workflow_progress_stage_status(self, obj):
+        """The status the step tracker shows (for a paused job: the stage before the hold)."""
+        return self._workflow_progress(obj).get('stage_status', '')
 
     def get_inventory_reservations(self, obj):
         reservations = sorted(obj.inventory_reservations.all(), key=lambda x: x.id)

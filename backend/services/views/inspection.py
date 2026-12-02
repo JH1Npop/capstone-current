@@ -213,6 +213,11 @@ class InspectionChecklistViewSet(TechniciansLeaveCancelledJobsMixin, viewsets.Mo
             title=f'Inspection Report Submitted for Ticket #{checklist.ticket.id}',
             ticket=checklist.ticket,
         )
+        if checklist.ticket.ticket_type == 'inspection':
+            # Service is approved only after an accepted quotation: tell the office to send one.
+            from services.office_next_steps import notify_quotation_needed
+
+            notify_quotation_needed(checklist.ticket)
 
         return Response({'status': 'Inspection completed'})
 

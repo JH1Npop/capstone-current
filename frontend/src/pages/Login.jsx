@@ -106,6 +106,7 @@ export default function Login() {
       subtitle="Sign in to continue to the AFN service management system."
       maxWidth="max-w-[360px]"
       variant="solar"
+      topRight={<InstallAppButton label="Install the app on this device" text="Install app" />}
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {signedOutNotice && !error ? (
@@ -219,10 +220,6 @@ export default function Login() {
           Create account
         </Link>
       </p>
-
-      <div className="mt-4 flex justify-center">
-        <InstallAppButton label="Install the app on this device" />
-      </div>
     </AuthShell>
   );
 }

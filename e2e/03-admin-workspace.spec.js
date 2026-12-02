@@ -58,6 +58,9 @@ test.describe('Admin Workspace - All Pages', () => {
           progress_paused: false,
           progress_track: 'inspection',
           progress_track_label: 'Inspection visit',
+          progress_stage_status: 'Navigating',
+          status_times: { Navigating: new Date().toISOString() },
+          latest_report: null,
         }, ...activeJobs.slice(1)],
       };
       await route.fulfill({ response, json: payload });
@@ -75,8 +78,12 @@ test.describe('Admin Workspace - All Pages', () => {
     await expect(page.getByRole('heading', { name: 'Technician Job Progress' })).toBeVisible();
     await expect(page.getByText('Inspection visit', { exact: true })).toBeVisible();
     await expect(page.getByText('Inspector en route', { exact: true })).toBeVisible();
-    await expect(page.getByText('Status checkpoint · 100% only after completion', { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: 'Inspector en route' })).toHaveAttribute('aria-valuenow', '35');
+    // Step tracker: an inspector en route is on "On the way" of the inspection steps.
+    const steps = page.getByRole('list', { name: 'Job steps: On the way' }).first();
+    await expect(steps).toBeVisible();
+    await expect(steps.locator('[aria-current="step"]')).toContainText('On the way');
+    await expect(steps.getByText('Report sent', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Travelling to the site since /)).toBeVisible();
 
     const activeJobButton = page.getByRole('button', { name: /View job details for/ }).first();
     const ticketDetailsResponse = page.waitForResponse((response) => (

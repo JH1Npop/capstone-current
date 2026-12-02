@@ -199,6 +199,31 @@ class DashboardRoleTests(TestCase):
         self.assertEqual(job['progress'], 70)
         self.assertEqual(job['progress_label'], 'Paused — Work underway')
         self.assertTrue(job['progress_paused'])
+        # Step tracker: the paused job sits on the stage before the hold, with each status's time.
+        self.assertEqual(job['progress_stage_status'], 'In Progress')
+        self.assertIn('In Progress', job['status_times'])
+        self.assertIn('On Hold', job['status_times'])
+        self.assertIsNone(job['latest_report'])
+
+    def test_admin_dashboard_job_carries_the_latest_progress_report(self):
+        from progress.models import TicketProgress
+
+        self.ticket.status = 'In Progress'
+        self.ticket.save(update_fields=['status'])
+        TicketProgress.objects.create(ticket=self.ticket, updated_by=self.technician_user, comment='Old note', percent_complete=10)
+        TicketProgress.objects.create(ticket=self.ticket, updated_by=self.technician_user, comment='Rails mounted', percent_complete=40)
+        self.api_client.force_authenticate(user=self.admin_user)
+
+        response = self.api_client.get('/api/services/dashboard/')
+
+        job = next(
+            item for item in response.data['operations']['active_technician_jobs']
+            if item['id'] == self.ticket.id
+        )
+        self.assertEqual(job['progress_stage_status'], 'In Progress')
+        self.assertEqual(job['latest_report']['note'], 'Rails mounted')
+        self.assertEqual(job['latest_report']['percent'], 40)
+        self.assertTrue(job['latest_report']['at'])
 
     def test_ticket_api_exposes_same_canonical_workflow_progress(self):
         self.ticket.status = 'Arrived on Site'

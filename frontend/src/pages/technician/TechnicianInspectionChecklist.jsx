@@ -435,22 +435,31 @@ export default function TechnicianInspectionChecklist() {
         onChange={handlePhotoSelection}
       />
       <div className="mx-auto max-w-3xl pb-28 sm:pb-8">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-2xl font-semibold text-slate-800"><FiCheckSquare className="text-purple-500" /> Site Inspection</h2>
-            <p className="mt-1 text-slate-600">{formatTicketId(ticketId)} for {job.client?.full_name || job.client}</p>
+        <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600">
+                  <FiCheckSquare size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-2xl font-semibold text-slate-800">Site Inspection</h2>
+                  <p className="mt-0.5 text-sm text-slate-600">{formatTicketId(ticketId)} for {job.client?.full_name || job.client}</p>
+                </div>
+              </div>
+              <div className="self-start rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">Answers save on this device</div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+              <span className="font-semibold">Draft reminder:</span> answers and notes are saved on this device.
+              Selected site photos are not saved after a refresh, so attach them again before completing the inspection.
+            </div>
           </div>
-          <div className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">Answers save on this device</div>
-        </div>
 
-        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
-          <span className="font-semibold">Draft reminder:</span> answers and notes are saved on this device.
-          Selected site photos are not saved after a refresh, so attach them again before completing the inspection.
-        </div>
-
-        <div className="mb-6 flex gap-4 overflow-x-auto border-b border-slate-200">
-          <button type="button" aria-pressed={activeTab === 'inspection'} onClick={() => setActiveTab('inspection')} className={`whitespace-nowrap px-1 pb-3 text-sm font-medium ${activeTab === 'inspection' ? 'border-b-2 border-purple-500 text-purple-700' : 'text-slate-500'}`}>Site Inspection</button>
-          <button type="button" aria-pressed={activeTab === 'tds'} onClick={() => setActiveTab('tds')} className={`whitespace-nowrap px-1 pb-3 text-sm font-medium ${activeTab === 'tds' ? 'border-b-2 border-purple-500 text-purple-700' : 'text-slate-500'}`}>TDS / Assessment</button>
+          <div className="flex gap-5 overflow-x-auto border-t border-slate-200 bg-slate-50/70 px-4 sm:px-5">
+            <button type="button" aria-pressed={activeTab === 'inspection'} onClick={() => setActiveTab('inspection')} className={`min-h-11 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium ${activeTab === 'inspection' ? 'border-purple-500 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>Site Inspection</button>
+            <button type="button" aria-pressed={activeTab === 'tds'} onClick={() => setActiveTab('tds')} className={`min-h-11 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium ${activeTab === 'tds' ? 'border-purple-500 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>TDS / Assessment</button>
+          </div>
         </div>
 
         {activeTab === 'tds' ? <TechnicalDataSheetForm ticketId={ticketId} userRole="technician" /> : (

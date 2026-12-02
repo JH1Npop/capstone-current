@@ -13,6 +13,7 @@ const SECTION_LABELS = {
   '/admin/dispatch-board': 'Open Dispatch Board',
   '/admin/job-history': 'Open job history',
   '/admin/after-sales-cases': 'Open After-Sales',
+  '/admin/documents': 'Open quotation',
   '/admin/maintenance': 'Open warranties',
   '/technician/messages': 'Open messages',
   '/technician/my-jobs': 'Open job',
@@ -32,6 +33,10 @@ function adminSection(title, message, type) {
     if (/^new message from /.test(title) || /after-sales message/.test(title)) return '/admin/messages';
     if (/customer service|customer support|support case/.test(title)) return '/admin/client-support';
     if (/equipment requested/.test(title)) return '/admin/inventory';
+    // Commercial next steps (services/office_next_steps.py): the quotation work is done in Documents.
+    if (/^send a quotation for |^quotation declined for /.test(title)) return '/admin/documents';
+    if (/^quotation accepted for /.test(title)) return /record the php/.test(message) ? '/admin/documents' : '/admin/service-tickets';
+    if (/^deposit paid for /.test(title)) return '/admin/service-tickets';
     if (/inspection report submitted|on hold|equipment|awaiting materials|reschedul|status updated|in progress|deposit decision/.test(title)) {
       return '/admin/service-tickets';
     }
@@ -100,6 +105,10 @@ export const getNotificationDestination = (notification, role) => {
 
   if (section === '/admin/inventory' && ticketId) {
     return { path: `/admin/inventory?ticketId=${ticketId}#pending-equipment-requests`, label: SECTION_LABELS[section] };
+  }
+  if (section === '/admin/documents' && ticketId) {
+    const label = /^quotation accepted/.test(title) ? 'Record deposit' : 'Open quotation';
+    return { path: `/admin/documents?template=quotation_proposal&ticket=${ticketId}`, label };
   }
   if (section === '/admin/maintenance') {
     return { path: '/admin/maintenance?view=warranties&warranty_status=ending_soon', label: SECTION_LABELS[section] };

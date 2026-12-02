@@ -109,6 +109,8 @@ def get_ticket_workflow_progress(ticket):
             'percent': percent,
             'label': label,
             'basis': basis,
+            # The workflow status the step tracker places the job on (for a paused job: before the hold).
+            'stage_status': status,
             'is_paused': False,
             'track': track,
             'track_label': track_label,
@@ -121,6 +123,7 @@ def get_ticket_workflow_progress(ticket):
         'percent': percent,
         'label': f'Paused — {previous_label}',
         'basis': basis,
+        'stage_status': previous_status or '',
         'is_paused': True,
         'track': track,
         'track_label': track_label,

@@ -1,12 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { useAuth } from '../../context/AuthContext';
 import OnlineStatusBanner from '../shared/OnlineStatusBanner';
 import OfflineQueueBanner from '../shared/OfflineQueueBanner';
+import { ANALYTICS_VIEW_CAPABILITIES, hasAnyCapability } from '../../rbac';
 
 const SystemAssistant = lazy(() => import('../shared/SystemAssistant'));
 const ClientSupportAssistant = lazy(() => import('../shared/ClientSupportAssistant'));
+const TechnicianJobAssistant = lazy(() => import('../shared/TechnicianJobAssistant'));
 
 export default function Layout({ children }) {
   const { user } = useAuth();
@@ -17,9 +20,14 @@ export default function Layout({ children }) {
   const [sidebarAnimating, setSidebarAnimating] = useState(false);
   const [assistantReady, setAssistantReady] = useState(false);
   const animationTimer = useRef(null);
-  const showSystemAssistant = ['admin', 'superadmin'].includes(user?.role);
+  const { pathname } = useLocation();
+  // The analytics assistant reads analytics data, so admins without that capability do not get it.
+  const showSystemAssistant = ['admin', 'superadmin'].includes(user?.role)
+    && hasAnyCapability(user, ANALYTICS_VIEW_CAPABILITIES);
   const showClientAssistant = user?.role === 'client';
-  const showAssistant = showSystemAssistant || showClientAssistant;
+  // The job helper stays off the navigation map so it never covers the map controls.
+  const showTechnicianAssistant = user?.role === 'technician' && !pathname.startsWith('/technician/map');
+  const showAssistant = showSystemAssistant || showClientAssistant || showTechnicianAssistant;
   const adminWorkspace = ['admin', 'superadmin'].includes(user?.role);
   const collapsibleWorkspace = Boolean(user?.role);
 
@@ -94,6 +102,11 @@ export default function Layout({ children }) {
       {showClientAssistant && assistantReady ? (
         <Suspense fallback={null}>
           <ClientSupportAssistant />
+        </Suspense>
+      ) : null}
+      {showTechnicianAssistant && assistantReady ? (
+        <Suspense fallback={null}>
+          <TechnicianJobAssistant />
         </Suspense>
       ) : null}
     </div>

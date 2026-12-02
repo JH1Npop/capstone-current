@@ -407,6 +407,15 @@ textarea {
   min-width: max-content !important;
 }
 
+/* Tables with set column widths whose cells wrap instead of cutting text off. */
+.admin-workspace-density table.wrap-cells th,
+.admin-workspace-density table.wrap-cells td {
+  max-width: none;
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .admin-workspace-density table.analytics-table-auto {
   width: auto;
 }

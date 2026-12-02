@@ -154,7 +154,10 @@ export const markTechnicianArrival = async (ticketId, position = {}) => {
   try {
     return await runOrQueue({ type: 'arrive', ticketId, args: [ticketId, position], label: 'Arrival' });
   } catch (error) {
-    throw new Error(getApiErrorMessage(error, 'Unable to mark arrival.'));
+    const wrapped = new Error(getApiErrorMessage(error, 'Unable to mark arrival.'));
+    // Keep the server's details (distance_meters, radius_meters) so the page can explain them.
+    wrapped.data = error?.response?.data || null;
+    throw wrapped;
   }
 };
 
