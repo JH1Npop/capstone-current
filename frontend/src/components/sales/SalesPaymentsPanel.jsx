@@ -1,3 +1,4 @@
+import MoneyInput from '../ui/MoneyInput';
 import { useState } from 'react';
 import { FiCreditCard, FiPlus, FiSlash } from 'react-icons/fi';
 import { recordSalesPayment, voidSalesPayment } from '../../api/services';
@@ -121,7 +122,7 @@ export default function SalesPaymentsPanel({ record, formatMoney, formatDate, on
       {record.payment_status !== 'paid' ? (
         showForm ? (
           <form onSubmit={submit} className="mt-3 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-            <label className="text-sm font-medium text-slate-700">Amount<input required type="number" min="0.01" step="0.01" max={Number.isFinite(balance) ? balance : undefined} value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
+            <label className="text-sm font-medium text-slate-700">Amount<MoneyInput required value={form.amount} onValueChange={(amount) => setForm((current) => ({ ...current, amount }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Date received<input required type="date" max={getLocalDateInputValue()} value={form.paid_on} onChange={(event) => setForm((current) => ({ ...current, paid_on: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
             <label className="text-sm font-medium text-slate-700">Method<select value={form.method} onChange={(event) => setForm((current) => ({ ...current, method: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">{METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <label className="text-sm font-medium text-slate-700">Reference (optional)<input value={form.reference} maxLength={120} placeholder="Receipt or transaction no." onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>

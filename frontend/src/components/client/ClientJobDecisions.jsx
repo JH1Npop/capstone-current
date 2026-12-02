@@ -199,18 +199,44 @@ export default function ClientJobDecisions({ ticketId, onChanged, jobCancelled =
 
           {materials.length ? (
             <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2 font-semibold">Item</th><th className="px-3 py-2 text-right font-semibold">Qty</th><th className="px-3 py-2 text-right font-semibold">Amount</th></tr></thead>
-                <tbody>{materials.map((row, index) => (
-                  <tr key={`${row.description}-${index}`} className="border-t border-slate-100">
-                    <td className="px-3 py-2 text-slate-800">{row.description || row.name || 'Item'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-600">{row.qty || row.quantity || ''} {row.unit || ''}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-slate-900">{row.amount ? formatMoneyText(row.amount) : '—'}</td>
+              <table className="w-full min-w-[28rem] text-left text-sm">
+                <thead className="bg-slate-50 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Item</th>
+                    <th className="px-3 py-2 text-right font-semibold">Qty</th>
+                    <th className="px-3 py-2 text-right font-semibold">Unit price</th>
+                    <th className="px-3 py-2 text-right font-semibold">Amount</th>
                   </tr>
-                ))}</tbody>
+                </thead>
+                <tbody>{materials.map((row, index) => {
+                  const unitPrice = row.unitPrice ?? row.unit_price;
+                  // Older rows may hold only the unit price and quantity: work the amount out.
+                  const quantity = parseMoneyText(row.qty ?? row.quantity);
+                  const amount = row.amount || (parseMoneyText(unitPrice) !== null && quantity ? parseMoneyText(unitPrice) * quantity : null);
+                  return (
+                    <tr key={`${row.description}-${index}`} className="border-t border-slate-100">
+                      <td className="px-3 py-2 text-slate-800">{row.description || row.name || 'Item'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{row.qty || row.quantity || ''} {row.unit || ''}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{unitPrice ? formatMoneyText(unitPrice) : '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-900">{amount ? formatMoneyText(amount) : '—'}</td>
+                    </tr>
+                  );
+                })}</tbody>
+                {visibleQuotation.total_amount ? (
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50">
+                      <td colSpan={3} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Total</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-slate-900">{formatMoneyText(visibleQuotation.total_amount)}</td>
+                    </tr>
+                  </tfoot>
+                ) : null}
               </table>
             </div>
-          ) : null}
+          ) : (
+            <p className="mt-4 rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-sm text-slate-500">
+              Only the total was quoted; the office did not list the items. Ask the office through Support if you want the item breakdown.
+            </p>
+          )}
 
           {visibleQuotation.status === 'Sent' && jobCancelled ? (
             <p role="status" className="mt-5 border-t border-slate-100 pt-4 text-sm text-slate-600">

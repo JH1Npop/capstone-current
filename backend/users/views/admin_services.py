@@ -262,6 +262,8 @@ class AdminAnalyticsViewSet(viewsets.ViewSet):
         start_date, end_date, days = self._resolve_analytics_period(request, today)
         # Typed questions are capped so a very long text cannot bloat the prompt sent to the AI service.
         question = str(request.query_params.get('question') or '').strip()[:500]
+        # The chat's previous question, so a follow-up such as "explain the data inside it" knows what "it" is.
+        previous_question = str(request.query_params.get('previous_question') or '').strip()[:300]
         analytics_summary = self._build_ai_analytics_summary(end_date, days, request.query_params)
         analytics_summary['periodStartDate'] = start_date.isoformat()
         analytics_summary['periodEndDate'] = end_date.isoformat()
@@ -291,6 +293,13 @@ class AdminAnalyticsViewSet(viewsets.ViewSet):
             "Never describe historical density or inventory usage as a prediction.\n"
             "When forecast.predictions_available is false, clearly say that no validated forecast, future quantity, confidence score, or forecast accuracy is available.\n"
             "When asked how future item demand will eventually be calculated, explain forecastMethod without claiming that the model already exists.\n"
+            "When the Admin asks to explain, interpret, or describe data, a chart, a card, or a section, explain the actual figures from the JSON "
+            "(what each number means, which items or services stand out, and what to do), not only the method. "
+            "For projected item demand, use itemDemandReadiness.predictions: for each item with planning_quantity above 0 in next_30_days "
+            "(and next_7_days if asked), give the item, the expected and planning quantities with units, the available quantity, any projected_shortage, "
+            "and the services driving it; group items whose planning_quantity is 0 into one short line instead of listing each; say that planning_quantity is the expected quantity rounded up for preparation; "
+            "if no item has a shortage, say current stock covers the outlook.\n"
+            "Answer in English unless the Admin's question is written in Filipino/Tagalog or Taglish or asks for a translation; then answer in that language.\n"
             "When asked about sales or revenue, use confirmedSales (confirmed, non-voided Sales Records in the selected period). If its count is 0, say no confirmed sales were recorded; never estimate sales from service prices.\n"
             "When asked about pending, open, or active tickets or requests, quote pendingWork exactly: activeTicketsNow, ticketsNotStartedInPeriod, and requestsAwaitingApprovalNow, each with its definition. Never compute a pending count yourself.\n"
             "If a list is empty, say no matching records were found for the selected period. "
@@ -298,7 +307,8 @@ class AdminAnalyticsViewSet(viewsets.ViewSet):
             "Answer the Admin's specific question directly, concisely, and naturally based on the JSON data. If the user asks for a general summary without a specific question, then provide a short summary of the current state, a possible reason, and what the admin should do next.\n"
             "Keep it practical and suitable for a service operations dashboard. "
             "Finish every sentence and do not stop mid-answer.\n\n"
-            f"Admin question: {question or 'Give a concise analytics summary.'}\n\n"
+            + (f"Previous question in this chat (use it to resolve words such as 'it' or 'that'): {previous_question}\n" if previous_question else '')
+            + f"Admin question: {question or 'Give a concise analytics summary.'}\n\n"
             f"JSON summary:\n{json.dumps(analytics_summary, default=str)}"
         )
 

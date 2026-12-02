@@ -1,3 +1,4 @@
+import MoneyInput from '../ui/MoneyInput';
 import React, { useState, useEffect } from 'react';
 import { FiSave, FiCheck, FiDollarSign } from 'react-icons/fi';
 import { fetchQuotationRecord, saveQuotationRecord } from '../../api/services';
@@ -93,7 +94,7 @@ export default function QuotationProposalForm({ ticketId, userRole, onSuccess })
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Total Amount (PHP)</label>
-              <input type="number" name="total_amount" value={formData.total_amount} onChange={handleInputChange} className="w-full border-slate-300 rounded-lg shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border" placeholder="e.g. 150000" />
+              <MoneyInput name="total_amount" value={formData.total_amount} onValueChange={(amount) => setFormData((prev) => ({ ...prev, total_amount: amount }))} className="w-full border-slate-300 rounded-lg shadow-sm focus:border-purple-500 focus:ring-purple-500 sm:text-sm p-2 border" placeholder="e.g. 150,000" />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Validity (Days)</label>

@@ -1,3 +1,4 @@
+import MoneyInput from '../ui/MoneyInput';
 import { useEffect, useState } from 'react';
 import { recordQuotationDeposit, settleQuotationDeposit, voidQuotationDepositPayment } from '../../api/services';
 import { getLocalDateInputValue } from '../../utils/date';
@@ -160,7 +161,7 @@ export default function QuotationDepositPanel({ quotation, onUpdated, canManage 
         <form onSubmit={submitPayment} className="mt-4 space-y-3 border-t border-blue-200 pt-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs font-medium text-slate-700">Amount
-              <input required type="number" min="0.01" max={remaining} step="0.01" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
+              <MoneyInput required value={form.amount} onValueChange={(amount) => setForm({ ...form, amount })} placeholder={remaining ? Number(remaining).toLocaleString("en-PH", { minimumFractionDigits: 2 }) : "0.00"} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />
             </label>
             <label className="text-xs font-medium text-slate-700">Date received
               <input required type="date" max={today()} value={form.paid_on} onChange={(event) => setForm({ ...form, paid_on: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" />

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import InfoTip, { hasNumber } from './analytics/InfoTip';
 import {
   FiMessageCircle,
   FiAlertCircle,
@@ -102,6 +103,11 @@ function presetRange(days) {
   return { startDate: localDate(start), endDate: localDate(end) };
 }
 
+// Daily points for a month, weekly for a quarter, monthly beyond that.
+function groupForDays(days) {
+  return days <= 31 ? 'day' : days <= 120 ? 'week' : 'month';
+}
+
 function inclusiveDays(start, end) {
   if (!start || !end) return null;
   return Math.round((new Date(`${end}T00:00:00Z`) - new Date(`${start}T00:00:00Z`)) / 86400000) + 1;
@@ -139,10 +145,9 @@ function ChartCard({ title, note, eyebrow, action, askQuestion, children, classN
   return (
     <section className={`flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}>
       <div className="mb-4 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          {eyebrow ? <p className="mb-0.5 text-xs font-semibold text-brand-600">{eyebrow}</p> : null}
+        <div className="flex min-w-0 items-center gap-1">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
-          {note ? <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">{note}</p> : null}
+          <InfoTip text={note} label={`About ${title}`} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {action}
@@ -199,9 +204,12 @@ function KpiCard({ label, value, helper, icon: Icon, tone = 'blue', meter, compa
     <article className={`flex h-full min-w-0 flex-col rounded-2xl border p-4 shadow-sm ${alert ? palette.alert : 'border-slate-200 bg-white'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium leading-5 text-slate-500">{label}</p>
+          <div className="flex items-center gap-0.5">
+            <p className="text-sm font-medium leading-5 text-slate-500">{label}</p>
+            {hasNumber(helper) ? null : <InfoTip text={helper} label={`About ${label}`} />}
+          </div>
           <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-slate-900 sm:text-3xl">{value}</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">{helper}</p>
+          {hasNumber(helper) ? <p className="mt-1 text-xs leading-5 text-slate-500">{helper}</p> : null}
         </div>
         <span className={`hidden shrink-0 rounded-xl p-2.5 sm:inline-flex ${palette.icon}`}><Icon className="h-5 w-5" aria-hidden="true" /></span>
       </div>
@@ -307,11 +315,12 @@ export default function AdminAnalytics() {
   const query = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
   const decisionWorkspaceEnabled = import.meta.env.VITE_ANALYTICS_DECISION_WORKSPACE !== 'false'
     && query?.get('analyticsMode') !== 'legacy';
-  const initialRange = useMemo(() => presetRange(30), []);
+  // Opens on the last 12 months by month: enough history for trends and seasons at a glance.
+  const initialRange = useMemo(() => presetRange(365), []);
   const [filters, setFilters] = useState({
     ...EMPTY_FILTERS,
     ...initialRange,
-    groupBy: 'day',
+    groupBy: 'month',
     comparison: 'previous_period',
     workspace: 'overview',
   });
@@ -370,7 +379,7 @@ export default function AdminAnalytics() {
   const applyPreset = (days) => setFilters((current) => ({
     ...current,
     ...presetRange(days),
-    groupBy: days <= 31 ? 'day' : days <= 120 ? 'week' : 'month',
+    groupBy: groupForDays(days),
   }));
 
   const charts = data?.charts || {};
@@ -401,9 +410,11 @@ export default function AdminAnalytics() {
   ].filter(Boolean).length;
   const thirtyDayRange = presetRange(30);
   const ninetyDayRange = presetRange(90);
+  const yearRange = presetRange(365);
   const activePreset = filters.startDate === thirtyDayRange.startDate && filters.endDate === thirtyDayRange.endDate
     ? 30
-    : filters.startDate === ninetyDayRange.startDate && filters.endDate === ninetyDayRange.endDate ? 90 : null;
+    : filters.startDate === ninetyDayRange.startDate && filters.endDate === ninetyDayRange.endDate ? 90
+      : filters.startDate === yearRange.startDate && filters.endDate === yearRange.endDate ? 365 : null;
   const hasComparisonBaseline = [
     comparisonKpis.total_tickets?.delta_percent,
     comparisonKpis.completed_tickets?.delta_percent,
@@ -481,6 +492,7 @@ export default function AdminAnalytics() {
               {filters.workspace === 'forecasting' ? <span className="inline-flex h-9 items-center rounded-lg bg-slate-50 px-3 text-xs font-medium text-slate-600">All genuine historical requests</span> : <>
                 <button type="button" onClick={() => applyPreset(30)} className={`h-9 rounded-lg px-3 text-xs font-bold ${activePreset === 30 ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>30 days</button>
                 <button type="button" onClick={() => applyPreset(90)} className={`h-9 rounded-lg px-3 text-xs font-bold ${activePreset === 90 ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>90 days</button>
+                <button type="button" onClick={() => applyPreset(365)} className={`h-9 rounded-lg px-3 text-xs font-bold ${activePreset === 365 ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>12 months</button>
                 <span className="inline-flex h-9 items-center rounded-lg bg-slate-50 px-3 text-xs font-medium text-slate-600"><FiCalendar className="mr-2 text-blue-600" /> {compactDate(filters.startDate)} — {compactDate(filters.endDate)}</span>
               </>}
             </div>
@@ -573,7 +585,7 @@ export default function AdminAnalytics() {
                   <SelectFilter label="Maintenance service" value={filters.maintenanceServiceTypeId} onChange={(value) => updateFilter('maintenanceServiceTypeId', value)}><option value="">All services</option>{(options.service_types || []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectFilter>
                 </> : null}
                 <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
-                  <button type="button" onClick={() => setFilters((current) => ({ ...current, ...EMPTY_FILTERS, groupBy: 'day', comparison: 'previous_period' }))} className="h-10 rounded-xl px-3 text-xs font-bold text-blue-700 hover:bg-blue-50">Reset filters</button>
+                  <button type="button" onClick={() => setFilters((current) => ({ ...current, ...EMPTY_FILTERS, groupBy: groupForDays(inclusiveDays(current.startDate, current.endDate) || 30), comparison: 'previous_period' }))} className="h-10 rounded-xl px-3 text-xs font-bold text-blue-700 hover:bg-blue-50">Reset filters</button>
                   {decisionWorkspaceEnabled ? (
                     <button type="button" onClick={switchAnalyticsMode} className="h-10 rounded-xl px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-700">Use classic view</button>
                   ) : null}
@@ -607,8 +619,7 @@ export default function AdminAnalytics() {
             <section>
               <div className="mb-3 flex items-end justify-between gap-4">
                 <div>
-                  <p className="text-xs font-semibold text-brand-600">Performance pulse</p>
-                  <h2 className="text-lg font-bold text-slate-900">The numbers that matter now</h2>
+                  <h2 className="text-lg font-bold text-slate-900">Key numbers</h2>
                   <p className="mt-1 text-xs text-slate-500">
                     Compared with {comparisonPeriod}
                     {comparison.enabled && !hasComparisonBaseline ? ' · no earlier records to compare yet' : ''}
@@ -624,8 +635,8 @@ export default function AdminAnalytics() {
               </div>
               <h3 className="mb-2 mt-5 text-sm font-semibold text-slate-700">Service quality</h3>
               <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
-                <KpiCard label="Time to assign" value={kpis.average_response_hours == null ? '—' : `${kpis.average_response_hours}h`} helper={`Request to technician · ${plural(kpis.response_observations, 'ticket')}`} icon={FiUserCheck} comparison={{ delta: comparisonKpis.average_response_hours?.absolute_change, unit: 'h', favorable: 'down' }} />
-                <KpiCard label="On-schedule rate" value={kpis.on_schedule_rate == null ? '—' : `${kpis.on_schedule_rate}%`} helper={`Done by the scheduled day · ${plural(kpis.on_schedule_observations, 'job')}`} icon={FiCalendar} tone="green" meter={kpis.on_schedule_rate} comparison={{ delta: comparisonKpis.on_schedule_rate?.delta_points, unit: ' pts', favorable: 'up' }} />
+                <KpiCard label="Time to assign" value={kpis.average_response_hours == null ? '—' : `${kpis.average_response_hours}h`} helper={plural(kpis.response_observations, 'ticket')} icon={FiUserCheck} comparison={{ delta: comparisonKpis.average_response_hours?.absolute_change, unit: 'h', favorable: 'down' }} />
+                <KpiCard label="On-schedule rate" value={kpis.on_schedule_rate == null ? '—' : `${kpis.on_schedule_rate}%`} helper={plural(kpis.on_schedule_observations, 'job')} icon={FiCalendar} tone="green" meter={kpis.on_schedule_rate} comparison={{ delta: comparisonKpis.on_schedule_rate?.delta_points, unit: ' pts', favorable: 'up' }} />
                 <KpiCard label="Client rating" value={kpis.average_client_rating == null ? '—' : `${Number(kpis.average_client_rating).toFixed(1)} / 5`} helper={plural(kpis.rating_count, 'rating')} icon={FiStar} tone="amber" comparison={{ delta: comparisonKpis.average_client_rating?.absolute_change, unit: '', favorable: 'up' }} />
                 <KpiCard label="Dismissal rate" value={kpis.cancellation_rate == null ? '—' : `${kpis.cancellation_rate}%`} helper={plural(kpis.cancelled_tickets, 'dismissed ticket')} icon={FiXCircle} tone="red" alert={Number(kpis.cancellation_rate) >= 20} comparison={{ delta: comparisonKpis.cancellation_rate?.delta_points, unit: ' pts', favorable: 'down' }} />
                 <KpiCard label="New clients" value={kpis.new_clients ?? 0} helper="Client accounts created" icon={FiUserPlus} comparison={{ delta: comparisonKpis.new_clients?.delta_percent, favorable: 'up' }} />

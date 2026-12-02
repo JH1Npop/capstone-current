@@ -386,6 +386,40 @@ def _technician_workspace(params, filters):
     return payload
 
 
+def _quotation_amount(text):
+    """A quotation total such as "PHP 164,540.00", "₱1,500" or "1500.50" as a Decimal; None when it is not a clean amount."""
+    import re
+    from decimal import InvalidOperation
+    cleaned = re.sub(r'^(?:PHP|Php|php|₱)\s*', '', str(text or '').strip())
+    if not re.fullmatch(r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?', cleaned):
+        return None
+    try:
+        return Decimal(cleaned.replace(',', ''))
+    except InvalidOperation:
+        return None
+
+
+def _quotation_money(quotations):
+    """Accepted and still-open quoted value for quotations created in the period."""
+    accepted, open_value, unreadable, accepted_count = Decimal('0'), Decimal('0'), 0, 0
+    for status, total in quotations.filter(status__in=['Sent', 'Accepted']).values_list('status', 'total_amount'):
+        amount = _quotation_amount(total)
+        if amount is None:
+            unreadable += 1
+            continue
+        if status == 'Accepted':
+            accepted += amount
+            accepted_count += 1
+        else:
+            open_value += amount
+    return {
+        'quotation_accepted_amount': accepted,
+        'quotation_accepted_count': accepted_count,
+        'quotation_open_amount': open_value,
+        'quotation_unreadable_total': unreadable,
+    }
+
+
 def _sales_workspace(params, filters):
     status_filter = _choice(params, 'sales_status', SalesRecord.STATUS_CHOICES)
     client_type = _choice(params, 'client_type', ClientProfile._meta.get_field('client_type').choices)
@@ -543,8 +577,9 @@ def _sales_workspace(params, filters):
             'voided_multiple_currencies': len(voided_currencies) > 1,
             'confirmed_missing_total': current.filter(status='confirmed', agreed_total__isnull=True).count(),
             'confirmed_missing_sale_date': records.filter(status='confirmed', sale_date__isnull=True).count(),
-            'quotation_money_supported': False,
-            'quotation_money_reason': 'Quotation monetary fields are text and are not aggregated.',
+            'quotation_money_supported': True,
+            'quotation_money_reason': 'Quotation totals are read from their saved amount text; any total that is not a valid amount is counted, not guessed.',
+            **_quotation_money(quotation_current),
         },
         'filter_options': {
             'sales_statuses': [{'value': value, 'label': label} for value, label in SalesRecord.STATUS_CHOICES],

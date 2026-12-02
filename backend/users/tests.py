@@ -1537,6 +1537,21 @@ class AdminAnalyticsTests(APITestCase):
         self.assertIn('Admin question: ' + 'x' * 500, prompt)
         self.assertNotIn('x' * 501, prompt)
 
+    @override_settings(GEMINI_API_KEY='configured-for-test', GEMINI_ANALYTICS_MODEL='test-model')
+    @patch('users.views.admin_services.AdminAnalyticsViewSet._call_gemini_generate_content', return_value='Explained.')
+    def test_admin_analytics_ai_summary_follow_up_carries_the_previous_question(self, mocked_call):
+        self.client.get('/api/admin/analytics/ai-summary/', {
+            'days': 30, 'question': 'explain the datas inside it', 'previous_question': 'explain projected item demand',
+        })
+        prompt = mocked_call.call_args.kwargs['prompt']
+        self.assertIn('Previous question in this chat', prompt)
+        self.assertIn('explain projected item demand', prompt)
+        self.assertIn('Admin question: explain the datas inside it', prompt)
+        self.assertIn('itemDemandReadiness.predictions', prompt)  # explain the figures, not only the method
+
+        self.client.get('/api/admin/analytics/ai-summary/', {'days': 30, 'question': 'Summary please'})
+        self.assertNotIn('Previous question in this chat', mocked_call.call_args.kwargs['prompt'])
+
     @override_settings(GEMINI_API_KEY='')
     def test_admin_analytics_ai_summary_sends_defined_pending_figures(self):
         ServiceRequest.objects.create(client=self.client_user, service_type=self.cctv, description='Awaiting approval')

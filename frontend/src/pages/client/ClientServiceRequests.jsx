@@ -184,14 +184,6 @@ export default function ClientServiceRequests() {
   const selectedServiceTypes = serviceTypes.filter((serviceType) =>
     serviceTypeIds.some((serviceTypeId) => String(serviceType.id) === String(serviceTypeId))
   );
-  const selectedServiceMaterials = selectedServiceTypes.flatMap((serviceType) =>
-    Array.isArray(serviceType?.inventory_requirements)
-      ? serviceType.inventory_requirements
-        .filter((requirement) => requirement.auto_reserve)
-        .map((requirement) => ({ ...requirement, service_type_name: serviceType.name }))
-      : []
-  );
-
   const toggleServiceType = (serviceTypeId) => {
     setServiceTypeIds((current) => {
       const normalizedId = String(serviceTypeId);
@@ -724,33 +716,12 @@ const selectSearchResult = async (result) => {
                   <div className="font-semibold text-slate-800">
                     Selected services: {selectedServiceTypes.map((serviceType) => serviceType.name).join(', ')}
                   </div>
-                  {selectedServiceMaterials.length > 0 ? (
-                    <div className="mt-3">
-                      <div className="font-semibold text-slate-800">Equipment for this job</div>
-                      <p className="mt-0.5 text-slate-500">We set these aside from our stock once a technician is assigned.</p>
-                      {selectedServiceTypes
-                        .map((serviceType) => ({
-                          name: serviceType.name,
-                          items: selectedServiceMaterials.filter((requirement) => requirement.service_type_name === serviceType.name),
-                        }))
-                        .filter((group) => group.items.length > 0)
-                        .map((group) => (
-                          <div key={group.name} className="mt-2">
-                            {selectedServiceTypes.length > 1 ? (
-                              <div className="mb-1 font-medium text-slate-700">{group.name}</div>
-                            ) : null}
-                            <ul className="divide-y divide-brand-100 rounded-lg border border-brand-100 bg-white">
-                              {group.items.map((requirement) => (
-                                <li key={requirement.id ?? requirement.item_name} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm text-slate-700">
-                                  <span className="min-w-0">{requirement.item_name}</span>
-                                  <span className="shrink-0 font-medium tabular-nums text-slate-500">× {requirement.quantity}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                    </div>
-                  ) : null}
+                  {/* Equipment is the office's job: the client sees it, with prices, in the quotation. */}
+                  <p className="mt-1.5 leading-5 text-slate-600">
+                    {selectedServiceTypes.some((serviceType) => serviceType.requires_site_inspection)
+                      ? 'A technician will inspect your site first. You will get a quotation with the exact equipment and prices to review before any work starts.'
+                      : 'Our office prepares the equipment for this service. You will see the details and price in your quotation or purchase record.'}
+                  </p>
                 </div>
               )}
               {errorSection === 'service' ? <SectionError text={submitError} /> : null}

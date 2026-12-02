@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/ui/MoneyInput';
 import { useEffect, useState } from 'react';
 import Layout from '../../components/layout/Layout';
 import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
@@ -2209,13 +2210,10 @@ export default function AdminInventory() {
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium text-slate-700">Unit Price (₱)</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <MoneyInput
                   aria-label="Unit price"
                   value={activeItem.unit_price}
-                  onChange={(event) => updateActiveItem({ unit_price: event.target.value === '' ? '' : Number(event.target.value) })}
+                  onValueChange={(amount) => updateActiveItem({ unit_price: amount })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 />
               </div>

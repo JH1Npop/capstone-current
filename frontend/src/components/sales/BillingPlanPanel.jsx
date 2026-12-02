@@ -1,3 +1,4 @@
+import MoneyInput from '../ui/MoneyInput';
 import { useEffect, useState } from 'react';
 import { fetchBillingPlan, recordProgressPayment, saveBillingPlan, voidQuotationDepositPayment } from '../../api/services';
 import { getLocalDateInputValue } from '../../utils/date';
@@ -205,7 +206,7 @@ export default function BillingPlanPanel({ quotation, canManage = false }) {
       {canPay && !editing ? (
         <form onSubmit={pay} className="mt-4 grid gap-2 border-t border-slate-100 pt-3 sm:grid-cols-4">
           <label className="text-xs font-medium text-slate-700">Amount
-            <input required type="number" min="0.01" max={plan.balance} step="0.01" value={payment.amount} onChange={(event) => setPayment({ ...payment, amount: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-base sm:text-sm" />
+            <MoneyInput required value={payment.amount} onValueChange={(amount) => setPayment({ ...payment, amount })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-base sm:text-sm" />
           </label>
           <label className="text-xs font-medium text-slate-700">Date received
             <input required type="date" max={today()} value={payment.paid_on} onChange={(event) => setPayment({ ...payment, paid_on: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-2 text-base sm:text-sm" />

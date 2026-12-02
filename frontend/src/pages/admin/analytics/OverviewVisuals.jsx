@@ -145,7 +145,7 @@ export function WorkloadList({ rows = [] }) {
           );
         })}
       </ul>
-      <p className="mt-auto pt-2 text-xs text-slate-400">Amber chip = scheduled hours in the selected period.</p>
+      <p className="mt-auto pt-2 text-xs text-slate-400">Amber = scheduled hours</p>
     </div>
   );
 }

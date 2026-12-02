@@ -1,3 +1,4 @@
+import MoneyInput from '../../components/ui/MoneyInput';
 import { useEffect, useRef, useState } from 'react';
 import { FiPlus, FiTrash2, FiEdit2, FiChevronDown, FiChevronUp, FiTool, FiClock, FiList, FiPackage, FiPower, FiMoreVertical } from 'react-icons/fi';
 import Layout from '../../components/layout/Layout';
@@ -1074,14 +1075,11 @@ export default function AdminServices() {
             <div>
               <label htmlFor="service-cost" className="mb-1 block text-sm font-medium text-slate-700">Estimated Cost (Philippine Peso)</label>
               <div className="relative">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <MoneyInput
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 pl-12 text-sm"
                   id="service-cost"
                   value={serviceFormData.estimated_cost}
-                  onChange={(e) => setServiceFormData({ ...serviceFormData, estimated_cost: e.target.value })}
+                  onValueChange={(amount) => setServiceFormData({ ...serviceFormData, estimated_cost: amount })}
                 />
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">PHP</span>
               </div>
@@ -1138,6 +1136,14 @@ export default function AdminServices() {
               </select>
               {serviceFormData.deposit_policy !== 'none' ? (
                 <div className="relative mt-3">
+                  {serviceFormData.deposit_policy !== 'percentage' ? (
+                    <MoneyInput
+                      aria-label="Fixed deposit amount"
+                      value={serviceFormData.deposit_value}
+                      onValueChange={(amount) => setServiceFormData({ ...serviceFormData, deposit_value: amount })}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 pr-16 text-sm"
+                    />
+                  ) : (
                   <input
                     aria-label={serviceFormData.deposit_policy === 'percentage' ? 'Deposit percentage' : 'Fixed deposit amount'}
                     type="number"
@@ -1148,6 +1154,7 @@ export default function AdminServices() {
                     onChange={(event) => setServiceFormData({ ...serviceFormData, deposit_value: event.target.value })}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 pr-16 text-sm"
                   />
+                  )}
                   <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-500">
                     {serviceFormData.deposit_policy === 'percentage' ? '%' : 'PHP'}
                   </span>
